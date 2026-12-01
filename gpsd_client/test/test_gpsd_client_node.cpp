@@ -36,6 +36,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -233,8 +234,18 @@ protected:
   {
     static int count = 0;
     ns_ = "/node_test_" + std::to_string(count++);
-    parameters.emplace_back("host", "127.0.0.1");
-    parameters.emplace_back("port", fake_.port());
+    // Point the node at the fake GPSd, unless the test says otherwise.
+    auto has = [&parameters](const std::string & name) {
+        return std::any_of(
+          parameters.begin(), parameters.end(),
+          [&name](const rclcpp::Parameter & p) {return p.get_name() == name;});
+      };
+    if (!has("host")) {
+      parameters.emplace_back("host", "127.0.0.1");
+    }
+    if (!has("port")) {
+      parameters.emplace_back("port", fake_.port());
+    }
     rclcpp::NodeOptions options;
     options.arguments({"--ros-args", "-r", "__ns:=" + ns_});
     options.parameter_overrides(parameters);
@@ -712,6 +723,65 @@ TEST_F(ClientNode, FallsBackToOneHertzForAnInvalidPublishRate)
   EXPECT_TRUE(fix_->next(3s).has_value());
 }
 
+TEST_F(ClientNode, PublishesAtMostAtPublishRate)
+{
+  /* The node publishes once per poll however many reports arrive, so a steady
+   * stream of reports is published at publish_rate. Two seconds at 2 Hz is
+   * four fixes; the default 10 Hz would give about twenty. The bounds leave
+   * room for a late first poll and a loaded machine on both sides.
+   */
+  start({rclcpp::Parameter("publish_rate", 2)});
+  waitForDiscovery();
+
+  const auto end = std::chrono::steady_clock::now() + 2s;
+  while (std::chrono::steady_clock::now() < end) {
+    ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+    std::this_thread::sleep_for(20ms);
+  }
+  // Let the last poll after the stream land before counting.
+  std::this_thread::sleep_for(600ms);
+
+  const size_t published = fix_->waitForCount(0, 0ms).size();
+  EXPECT_GE(published, 2u);
+  EXPECT_LE(published, 7u) << "publish_rate did not limit the rate";
+}
+
+TEST_F(ClientNode, OverrideAugmentationSourceReportsDgpsAsSbas)
+{
+  // No SBAS satellite in the skyview, so only the parameter can make it SBAS.
+  gpsd_client::test::Tpv dgps = threeDFix();
+  dgps.status = gpsd_client::gps_h::kStatusDgps;
+
+  start({rclcpp::Parameter("override_augmentation_source", true)});
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(dgps)));
+
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatStatus::STATUS_SBAS_FIX, fix->status.status);
+  auto extended = extended_fix_->next();
+  ASSERT_TRUE(extended.has_value());
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_SBAS_FIX, extended->status.status);
+}
+
+TEST_F(ClientNode, WithoutOverrideAugmentationSourceDgpsStaysGroundBased)
+{
+  // The control for the test above: the same report, without the parameter.
+  gpsd_client::test::Tpv dgps = threeDFix();
+  dgps.status = gpsd_client::gps_h::kStatusDgps;
+
+  start();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(dgps)));
+
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatStatus::STATUS_GBAS_FIX, fix->status.status);
+  auto extended = extended_fix_->next();
+  ASSERT_TRUE(extended.has_value());
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX, extended->status.status);
+}
+
 TEST_F(ClientNode, DoesNotHoldTheExecutor)
 {
   start();
@@ -780,6 +850,27 @@ TEST_F(ClientNode, ZeroReconnectIntervalDoesNotReconnect)
   waitForDiscovery();
   fake_.disconnect();
   EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node reconnected anyway";
+}
+
+TEST_F(ClientNode, NegativeReconnectIntervalDoesNotReconnect)
+{
+  // "0 or less" disables reconnecting, not just 0.
+  start({rclcpp::Parameter("reconnect_interval", -1.0)});
+  waitForDiscovery();
+  fake_.disconnect();
+  EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node reconnected anyway";
+}
+
+TEST_F(ClientNode, ConnectsToTheHostItIsGiven)
+{
+  /* The fake GPSd listens on 127.0.0.1 only. The default host, localhost,
+   * reaches it too, so only a host it cannot reach shows the parameter is
+   * read. 127.0.0.2 is loopback as well, so the attempt is refused at once
+   * rather than timing out. The node retries every reconnect_interval, which
+   * the wait below spans twice over.
+   */
+  create({rclcpp::Parameter("host", "127.0.0.2")});
+  EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node ignored host and reached 127.0.0.1";
 }
 
 TEST_F(ClientNode, ReconnectIntervalSpacesAttempts)
@@ -948,6 +1039,39 @@ TEST_F(LifecycleNode, ConfiguresAgainAfterCleanup)
   auto extended_fix = extended_fix_->next();
   ASSERT_TRUE(extended_fix.has_value());
   EXPECT_DOUBLE_EQ(31.0, extended_fix->latitude);
+}
+
+TEST_F(LifecycleNode, ConfigureReadsParametersChangedSinceTheLastOne)
+{
+  // Parameters are read on every configure, not once at construction, so a
+  // cleanup and configure picks up new values, opt-in topics included.
+  activate();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  auto before = fix_->next();
+  ASSERT_TRUE(before.has_value());
+  EXPECT_EQ("gps", before->header.frame_id);
+  EXPECT_EQ(0u, publishers("gpsd_json"));
+
+  ASSERT_TRUE(transition(Transition::TRANSITION_DEACTIVATE));
+  ASSERT_TRUE(transition(Transition::TRANSITION_CLEANUP));
+  ASSERT_TRUE(fake_.waitForClose());
+  fake_.disconnect();
+  waitForPublishersGone();
+
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("frame_id", "antenna")).successful);
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("publish_gpsd_json", true)).successful);
+
+  activate();
+  waitForDiscovery(false, true);
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix(31.0))));
+  auto after = fix_->next();
+  ASSERT_TRUE(after.has_value());
+  EXPECT_DOUBLE_EQ(31.0, after->latitude);
+  EXPECT_EQ("antenna", after->header.frame_id);
+  auto json = json_->next();
+  ASSERT_TRUE(json.has_value()) << "gpsd_json was not enabled by the new configure";
+  EXPECT_EQ("antenna", json->header.frame_id);
 }
 
 TEST_F(LifecycleNode, ShutdownFromActiveClosesTheConnection)

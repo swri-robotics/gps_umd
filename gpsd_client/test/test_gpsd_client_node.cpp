@@ -626,7 +626,8 @@ TEST_F(ClientNode, CarriesAFullSkyviewIntactOnEveryTopic)
    * GPSDClientBase. Under AddressSanitizer this is the test that would catch a
    * buffer sized to the nominal maximum.
    */
-  start({rclcpp::Parameter("publish_gpsd_json", true),
+  start(
+    {rclcpp::Parameter("publish_gpsd_json", true),
       rclcpp::Parameter("publish_gpsd_raw", true)});
   waitForDiscovery(true, true);
 

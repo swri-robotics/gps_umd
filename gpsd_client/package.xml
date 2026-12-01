@@ -11,7 +11,8 @@
   <maintainer email="swri-robotics@swri.org">Southwest Research Institute</maintainer>
 
   <license>BSD</license>
-  <url type="website">http://ros.org/wiki/gpsd_client</url>
+  <url type="website">https://github.com/swri-robotics/gps_umd/blob/ros2-devel/gpsd_client/README.md</url>
+  <url type="repository">https://github.com/swri-robotics/gps_umd</url>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>pkg-config</buildtool_depend>

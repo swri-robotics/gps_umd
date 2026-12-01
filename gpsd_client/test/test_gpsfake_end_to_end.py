@@ -661,7 +661,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_satellite_counts_are_ones_gpsd_reports_for_this_log(self):
         truth = {len(r.get('satellites', [])) for r in self.chk.get('SKY', [])}
-        truth.add(0)  # dop-only SKY reports clear the skyview; see the README
+        truth.add(0)  # dop-only SKY reports clear the skyview; see docs/gpsd-quirks.md
         seen = {msg.satellites_visible for msg in self.raws()}
         self.assertTrue(seen, 'no raw messages captured')
         self.assertEqual(set(), seen - truth,

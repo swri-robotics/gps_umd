@@ -608,13 +608,21 @@ class EndToEnd(unittest.TestCase):
         # The covariance diagonal is (ep / 1.96)², with GPSd's uncertainties
         # taken as 95% figures. Undo that and every known diagonal must be an
         # epx/epy/epv triple GPSd reported for this log. The .chk prints them
-        # to three decimals, so compare within that rounding.
-        truth = [(r['epx'], r['epy'], r['epv']) for r in self.chk.get('TPV', [])
-                 if 'epx' in r and 'epy' in r and 'epv' in r]
-        self.assertTrue(truth, 'ac12.log.chk carries no TPV with epx, epy and epv')
+        # to three decimals, so compare within that rounding. A 2D fix carries
+        # no epv and publishes its vertical variance as NaN, so a NaN in the
+        # result matches a report without one.
+        nan = float('nan')
+        truth = [(r['epx'], r['epy'], r.get('epv', nan)) for r in self.chk.get('TPV', [])
+                 if 'epx' in r and 'epy' in r]
+        self.assertTrue(truth, 'ac12.log.chk carries no TPV with epx and epy')
+
+        def close(got, want):
+            if math.isnan(got) or math.isnan(want):
+                return math.isnan(got) and math.isnan(want)
+            return abs(got - want) <= 0.0015
 
         def matches(triple):
-            return any(all(abs(got - want) <= 0.0015 for got, want in zip(triple, row))
+            return any(all(close(got, want) for got, want in zip(triple, row))
                        for row in truth)
 
         known = 2  # COVARIANCE_TYPE_DIAGONAL_KNOWN in both messages

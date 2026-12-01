@@ -194,6 +194,10 @@ if(BUILD_TESTING)
     APPEND_LIBRARY_DIRS "${libgps_LIBRARY_DIRS}"
     TIMEOUT 180)
   target_link_libraries(test_gpsd_client_node ${PROJECT_NAME})
+  # The parameter file the launch file installs, checked against what the node
+  # declares: get_parameter_or() silently ignores a misspelled key.
+  target_compile_definitions(test_gpsd_client_node PRIVATE
+    GPSD_CLIENT_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/gpsd_client.yaml")
 
   foreach(target test_gpsd_parser test_gpsd_raw_parser test_gpsd_json_fixture
       test_gpsd_client_node)
@@ -260,6 +264,18 @@ if(BUILD_TESTING)
       "Parsed major='${_api_major}' minor='${_api_minor}' from:\n"
       "  ${_api_major_line}\n  ${_api_minor_line}")
   endif()
+
+  # Feeds every GPSd fix status to the node through a fake GPSd and checks that
+  # gps_tools' GPSFix-to-NavSatFix conversion agrees with the fix topic. The
+  # API version decides how the test writes SKY reports; see the test.
+  set(_agreement_env "")
+  if(_api_major)
+    set(_agreement_env ENV "GPSD_API_MAJOR_VERSION=${_api_major}")
+  endif()
+  add_launch_test(test/test_fix_translator_agreement.py
+    TIMEOUT 120
+    APPEND_LIBRARY_DIRS "${libgps_LIBRARY_DIRS}"
+    ${_agreement_env})
 endif()
 
 #############

@@ -14,7 +14,8 @@ cannot describe all of those states, so `gps_msgs` carries one type per API
 
 `gpsd_client` selects the type matching the `gps.h` it compiled against and
 publishes `gps_msgs/GPSDRaw<MAJOR>v<MINOR>`. Building against GPSd
-3.27.5 publishes `GPSDRaw16v1`; against GPSd 3.20, `GPSDRaw9v0`.
+3.27.5 publishes `GPSDRaw16v1`, and building against GPSd 3.20 publishes
+`GPSDRaw9v0`.
 
 Ten pairs exist, 9.0 through 16.1. `GPSD_API_MAJOR_VERSION` skips 15 — no GPSd
 revision ever carried it — so there is no `GPSDRaw15v0`.
@@ -30,7 +31,7 @@ silently misreading the other.
 value `gps_data_t` reaches, as a field on the message itself. No project-defined
 sub-messages nest inside it — only `std_msgs` and `builtin_interfaces` types do.
 
-It mirrors the parts of `gps_data_t` a socket client can actually reach; what
+It mirrors the parts of `gps_data_t` a socket client can actually reach. What
 libgps cannot decode travels on `gpsd_json` instead.
 
 274 fields at API 16.1, 166 at API 9.0. That is a lot to read at once, and it is
@@ -97,7 +98,7 @@ for (size_t i = 0; i < msg.skyview_prn.size(); ++i) {
 ```
 
 GPSd sizes `skyview` as a fixed array of 140 or 184 entries and reports the
-valid count separately; only the valid entries are published.
+valid count separately. Only the valid entries are published.
 
 One name to watch: **`skyview_time` is not part of the group.** It is
 `gps_data_t::skyview_time`, a single timestamp for the whole report, and it is a
@@ -250,7 +251,7 @@ as preprocessor macros, which would otherwise replace the message constants
 wherever both headers appear. GPSd assigns mask bits append-only, so mask tests
 port across versions even though the message types do not.
 
-The mask has a significant caveat for union arms; see
+The mask has a significant caveat for union arms, described in
 [gpsd-quirks.md](gpsd-quirks.md).
 
 Masks are written in hex with their bit position noted, because rosidl accepts
@@ -277,7 +278,7 @@ if (msg.dev_flags & gps_msgs::msg::GPSDRaw16v1::DEV_FLAG_RTCM3) {
 if (msg.fix_mode == gps_msgs::msg::GPSDRaw16v1::FIX_MODE_3D) { … }
 ```
 
-`DEV_FLAG_*` is a bitfield so it is written in hex; the enumerations are
+`DEV_FLAG_*` is a bitfield, so it is written in hex. The enumerations are
 decimal, since `0x00000003` says less than `3` for a mode.
 
 **The prefix is forced, not cosmetic.** `STATUS_GPS`, `MODE_3D`, `SEEN_GPS` and

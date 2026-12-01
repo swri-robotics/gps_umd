@@ -30,6 +30,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -69,11 +70,11 @@ public:
   Component(
     const std::string & library, const std::string & class_name, const std::string & ns,
     const std::vector<rclcpp::Parameter> & parameters)
-  : loader_(library)
   {
     const std::string factory_name =
       "rclcpp_components::NodeFactoryTemplate<" + class_name + ">";
-    auto factory = loader_.createInstance<rclcpp_components::NodeFactory>(factory_name);
+    auto factory = loaderFor(library).createInstance<rclcpp_components::NodeFactory>(
+      factory_name);
     rclcpp::NodeOptions options;
     options.arguments({"--ros-args", "-r", "__ns:=" + ns});
     options.parameter_overrides(parameters);
@@ -92,7 +93,28 @@ public:
   }
 
 private:
-  class_loader::ClassLoader loader_;
+  /* One loader per library for the life of the process, and never destroyed.
+   *
+   * Destroying a ClassLoader frees the library's plugin meta-objects, but the
+   * library can stay mapped, and its static registration proxy deletes the
+   * same object again from exit(). AddressSanitizer reports that as a
+   * heap-use-after-free after every test has passed. Never destroying the
+   * loader leaves the meta-objects to the library alone.
+   *
+   * The map is on the heap too: a static map would be destroyed at exit,
+   * leaving the loaders unreachable by the time LeakSanitizer looks. Through a
+   * pointer that is never destroyed, they stay reachable and are not leaks.
+   */
+  static class_loader::ClassLoader & loaderFor(const std::string & library)
+  {
+    static auto * loaders = new std::map<std::string, class_loader::ClassLoader *>();
+    class_loader::ClassLoader *& loader = (*loaders)[library];
+    if (loader == nullptr) {
+      loader = new class_loader::ClassLoader(library);
+    }
+    return *loader;
+  }
+
   rclcpp_components::NodeInstanceWrapper wrapper_;
 };
 
@@ -191,6 +213,34 @@ NavSatFix makeFix(double lat = kLat, double lon = kLon)
   fix.longitude = lon;
   fix.altitude = kAltitude;
   fix.position_covariance = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
+  fix.position_covariance_type = NavSatFix::COVARIANCE_TYPE_KNOWN;
+  return fix;
+}
+
+/// A fix as gpsd_client publishes it when GPSd has no uncertainty to give.
+NavSatFix makeFixWithUnknownCovariance(double lat = kLat, double lon = kLon)
+{
+  NavSatFix fix = makeFix(lat, lon);
+  fix.position_covariance.fill(0.0);
+  fix.position_covariance_type = NavSatFix::COVARIANCE_TYPE_UNKNOWN;
+  return fix;
+}
+
+/// A fix as gpsd_client publishes it when GPSd has all three uncertainties.
+NavSatFix makeFixWithDiagonalCovariance(double lat = kLat, double lon = kLon)
+{
+  NavSatFix fix = makeFix(lat, lon);
+  fix.position_covariance = {1.5, 0.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0, 3.5};
+  fix.position_covariance_type = NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
+  return fix;
+}
+
+/// A 2D fix as gpsd_client publishes it: no altitude, so no vertical variance.
+NavSatFix makeTwoDFix(double lat = kLat, double lon = kLon)
+{
+  NavSatFix fix = makeFixWithDiagonalCovariance(lat, lon);
+  fix.altitude = NAN;
+  fix.position_covariance[8] = NAN;
   return fix;
 }
 
@@ -249,6 +299,66 @@ TEST(UtmOdometry, PlacesThePositionCovarianceAndRotationCovariance)
       EXPECT_EQ(0.0, odom->pose.covariance[col * 6 + row]);
     }
   }
+}
+
+TEST(UtmOdometry, CopiesEveryKnownKindOfCovariance)
+{
+  auto harness = toOdometry();
+  for (const uint8_t type : {NavSatFix::COVARIANCE_TYPE_APPROXIMATED,
+      NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN, NavSatFix::COVARIANCE_TYPE_KNOWN})
+  {
+    SCOPED_TRACE("position_covariance_type " + std::to_string(type));
+    NavSatFix fix = makeFix();
+    fix.position_covariance_type = type;
+    auto odom = harness->send(fix);
+    ASSERT_TRUE(odom.has_value());
+    for (size_t row = 0; row < 3; ++row) {
+      for (size_t col = 0; col < 3; ++col) {
+        EXPECT_EQ(static_cast<double>(row * 3 + col + 1), odom->pose.covariance[row * 6 + col]);
+      }
+    }
+  }
+}
+
+TEST(UtmOdometry, MarksAnUnknownCovarianceWithNaN)
+{
+  // Copying the zeros gpsd_client leaves in an unknown covariance would claim
+  // a perfectly known position.
+  auto harness = toOdometry({rclcpp::Parameter("rot_covariance", 0.25)});
+  auto odom = harness->send(makeFixWithUnknownCovariance());
+  ASSERT_TRUE(odom.has_value());
+
+  for (size_t row = 0; row < 3; ++row) {
+    for (size_t col = 0; col < 3; ++col) {
+      EXPECT_TRUE(std::isnan(odom->pose.covariance[row * 6 + col]))
+        << "position covariance (" << row << ", " << col << ") is "
+        << odom->pose.covariance[row * 6 + col];
+    }
+  }
+  // The rotation block is the component's own, and stays usable.
+  for (size_t i = 3; i < 6; ++i) {
+    EXPECT_EQ(0.25, odom->pose.covariance[i * 6 + i]);
+  }
+  for (size_t row = 0; row < 3; ++row) {
+    for (size_t col = 3; col < 6; ++col) {
+      EXPECT_EQ(0.0, odom->pose.covariance[row * 6 + col]);
+      EXPECT_EQ(0.0, odom->pose.covariance[col * 6 + row]);
+    }
+  }
+  // The position itself is still good.
+  EXPECT_NEAR(kEasting, odom->pose.pose.position.x, 1e-3);
+  EXPECT_NEAR(kNorthing, odom->pose.pose.position.y, 1e-3);
+}
+
+TEST(UtmOdometry, KeepsTheHorizontalCovarianceOfA2DFix)
+{
+  auto harness = toOdometry();
+  auto odom = harness->send(makeTwoDFix());
+  ASSERT_TRUE(odom.has_value());
+  EXPECT_EQ(1.5, odom->pose.covariance[0]);
+  EXPECT_EQ(2.5, odom->pose.covariance[7]);
+  EXPECT_TRUE(std::isnan(odom->pose.covariance[14]));
+  EXPECT_TRUE(std::isnan(odom->pose.pose.position.z));
 }
 
 TEST(UtmOdometry, NamesTheFrame)
@@ -392,6 +502,62 @@ TEST(UtmOdometryToNavSatFix, PlacesThePositionCovariance)
   }
 }
 
+TEST(UtmOdometryToNavSatFix, NamesTheCovarianceTypeItPublishes)
+{
+  auto harness = toNavSatFix();
+
+  // makeOdometry() fills every element, so the 3x3 block is a full matrix.
+  auto full = harness->send(makeOdometry("gps/utm_14R"));
+  ASSERT_TRUE(full.has_value());
+  EXPECT_EQ(NavSatFix::COVARIANCE_TYPE_KNOWN, full->position_covariance_type);
+
+  Odometry diagonal = makeOdometry("gps/utm_14R");
+  diagonal.pose.covariance.fill(0.0);
+  diagonal.pose.covariance[0] = 1.5;
+  diagonal.pose.covariance[7] = 2.5;
+  diagonal.pose.covariance[14] = 3.5;
+  auto diagonal_fix = harness->send(diagonal);
+  ASSERT_TRUE(diagonal_fix.has_value());
+  EXPECT_EQ(NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN, diagonal_fix->position_covariance_type);
+  EXPECT_EQ(1.5, diagonal_fix->position_covariance[0]);
+  EXPECT_EQ(2.5, diagonal_fix->position_covariance[4]);
+  EXPECT_EQ(3.5, diagonal_fix->position_covariance[8]);
+}
+
+TEST(UtmOdometryToNavSatFix, ReadsAnAllNaNCovarianceAsUnknown)
+{
+  auto harness = toNavSatFix();
+  Odometry odom = makeOdometry("gps/utm_14R");
+  for (size_t row = 0; row < 3; ++row) {
+    for (size_t col = 0; col < 3; ++col) {
+      odom.pose.covariance[row * 6 + col] = NAN;
+    }
+  }
+  auto fix = harness->send(odom);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatFix::COVARIANCE_TYPE_UNKNOWN, fix->position_covariance_type);
+  for (const double value : fix->position_covariance) {
+    EXPECT_EQ(0.0, value);
+  }
+}
+
+TEST(UtmOdometryToNavSatFix, KeepsTheHorizontalVariancesWithAnUnknownVerticalOne)
+{
+  // How gpsd_client publishes a 2D fix, once through UtmOdometryComponent.
+  auto harness = toNavSatFix();
+  Odometry odom = makeOdometry("gps/utm_14R");
+  odom.pose.covariance.fill(0.0);
+  odom.pose.covariance[0] = 1.5;
+  odom.pose.covariance[7] = 2.5;
+  odom.pose.covariance[14] = NAN;
+  auto fix = harness->send(odom);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN, fix->position_covariance_type);
+  EXPECT_EQ(1.5, fix->position_covariance[0]);
+  EXPECT_EQ(2.5, fix->position_covariance[4]);
+  EXPECT_TRUE(std::isnan(fix->position_covariance[8]));
+}
+
 TEST(UtmOdometryToNavSatFix, DropsOdometryWithoutAZoneOrAStamp)
 {
   auto harness = toNavSatFix();
@@ -423,6 +589,36 @@ TEST(UtmComponents, RoundTripAFixThroughBoth)
     EXPECT_NEAR(lat, fix->latitude, 1e-8);
     EXPECT_NEAR(lon, fix->longitude, 1e-8);
     EXPECT_EQ("gps", fix->header.frame_id);
+  }
+}
+
+TEST(UtmComponents, RoundTripKeepsTheCovarianceAndItsType)
+{
+  auto to_odometry = toOdometry({rclcpp::Parameter("append_zone", true)});
+  auto to_navsatfix = toNavSatFix();
+
+  // As gpsd_client publishes them: an unknown covariance stays unknown, rather
+  // than coming back as a known zero, a diagonal one stays diagonal, and a 2D
+  // fix keeps its horizontal variances.
+  const std::vector<std::pair<std::string, NavSatFix>> cases = {
+    {"unknown", makeFixWithUnknownCovariance()},
+    {"diagonal", makeFixWithDiagonalCovariance()},
+    {"2D", makeTwoDFix()},
+    {"full", makeFix()},
+  };
+  for (const auto & [name, in] : cases) {
+    SCOPED_TRACE(name);
+    auto odom = to_odometry->send(in);
+    ASSERT_TRUE(odom.has_value());
+    auto out = to_navsatfix->send(*odom);
+    ASSERT_TRUE(out.has_value());
+    EXPECT_EQ(in.position_covariance_type, out->position_covariance_type);
+    for (size_t i = 0; i < 9; ++i) {
+      const double want = in.position_covariance[i];
+      const double got = out->position_covariance[i];
+      EXPECT_TRUE(want == got || (std::isnan(want) && std::isnan(got)))
+        << "element " << i << ": sent " << want << ", got " << got;
+    }
   }
 }
 

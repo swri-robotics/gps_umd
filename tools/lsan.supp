@@ -1,0 +1,10 @@
+# LeakSanitizer suppressions for .github/workflows/sanitizers.yml.
+#
+# Keep this list to leaks outside this repository, each with the reason.
+
+# rosidl_typesupport_cpp allocates a handle when it first loads a message's
+# typesupport library and never frees it. test_utm_components hits this by
+# loading the UTM components with class_loader, as a container would; the
+# allocating frame belongs to a library already unloaded at exit, so it shows
+# as <unknown module>.
+leak:librosidl_typesupport_cpp.so

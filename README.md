@@ -27,10 +27,10 @@ Parameter | Type | Default | Description
 `frame_id` | string | `gps` | `frame_id` set on the header of published `GPSFix` and `NavSatFix` messages.
 `publish_rate` | int | `10` | How often, in Hz, to poll GPSd and publish. Values `<= 0` fall back to 1 Hz, and values above `1000` to 1000 Hz, with a warning.
 `use_gps_time` | bool | `true` | Stamp `NavSatFix` messages (`fix`) with the time reported by the GPS receiver instead of the current ROS time. Only `fix` is affected: `extended_fix` and `gpsd_raw` headers are always stamped with the ROS time the report was read, and `GPSFix.time` carries the receiver's time.
-`check_fix_by_variance` | bool | `false` | Discard fixes whose reported variances (`epx`/`epy`/`epv`) are not finite. GPSd reports a status of OK even when there is no current fix, as long as there was one previously; this rejects those stale results.
+`check_fix_by_variance` | bool | `false` | Discard fixes whose reported uncertainties are not finite: `epx` and `epy` for a 2D fix, and `epv` as well for a 3D one. GPSd reports a status of OK even when there is no current fix, as long as there was one previously, and this rejects those stale results. Whether or not this is set, a fix whose covariance is published as known carries every uncertainty it needs. The one exception is a 2D fix's vertical variance, which is `NaN`, like its altitude.
 `override_augmentation_source` | bool | `false` | When GPSd reports a DGPS fix, always report it as an SBAS fix, whether or not a satellite with an SBAS ID was used in the solution. Useful for receivers that apply SBAS corrections without listing the SBAS satellite in their skyview. Affects both `NavSatFix` and `GPSFix` status.
 `uncertainty_to_sigma` | double | `1.96` | What GPSd's position uncertainties (`epx`/`epy`/`epv`, in meters) are divided by to give a standard deviation, which is squared into the variance published in the position covariance of `fix` and `extended_fix`. GPSd doesn't say how confident its uncertainties are: its own estimates are meant as 95% figures, which the default of 1.96 follows, but some drivers pass through the receiver's own figure unscaled. Use `1.0` for a receiver that reports standard deviations, or for a conservative covariance. Values that are not finite and positive fall back to `1.96` with a warning.
-`legacy_fix_semantics` | bool | `false` | Publish as releases before this option did: `fix`'s position covariance holds GPSd's uncertainties in meters, not variances, and `extended_fix` reports GPSd's dead-reckoned, simulated and time-only fixes as `STATUS_FIX` with a GPS source, rather than as `STATUS_DR_FIX`, `STATUS_SIM_FIX` and `STATUS_TIME_FIX`. `extended_fix`'s covariance is unaffected. Logs a warning, and will be removed in a future release.
+`legacy_fix_semantics` | bool | `false` | Publish as releases before `v4.0.0` did: `fix`'s position covariance holds GPSd's uncertainties in meters, not variances, and `extended_fix` reports GPSd's dead-reckoned, simulated and time-only fixes as `STATUS_FIX` with a GPS source, rather than as `STATUS_DR_FIX`, `STATUS_SIM_FIX` and `STATUS_TIME_FIX`. `extended_fix`'s covariance is unaffected. Logs a warning, and will be removed in a future release.
 `publish_gpsd_raw` | bool | `false` | Also publish a near-verbatim mirror of GPSd's `gps_data_t` on `gpsd_raw`, in a message named after the libgps API this package was built against. Off by default: the message is much larger than `GPSFix`, and neither the publisher nor its parser is created unless this is set.
 `publish_gpsd_json` | bool | `false` | Publish every report GPSd sends on `gpsd_json`, as the raw JSON line. This contains much more than the information published on `gpsd_raw`, such as RTCM and SUBFRAME data. Only AIS information from GPSd is intentionally omitted.
 
@@ -40,7 +40,7 @@ Managed (lifecycle) Node
 ------------------------
 
 `gpsd_client` ships two components. They are the same client, take the same
-parameters and publish the same topics; they differ only in when the node
+parameters and publish the same topics. The only difference is when the node
 connects to GPSd and starts publishing.
 
 Component | Node type | Behavior
@@ -69,7 +69,7 @@ connect, another to start the flow of reports.
 Transition | What it does
 :--------- | :-----------
 `configure` | Reads the parameters, creates the parsers and publishers, and connects to GPSd (`gps_open`). An unreachable daemon fails this transition and leaves the node unconfigured, rather than leaving a node that exists but never publishes.
-`activate` | Asks GPSd to stream (`gps_stream(WATCH_ENABLE)`) and starts polling it. The publishers, which drop messages while inactive, begin publishing. While active, a lost connection is retried every `reconnect_interval` rather than failing the node; if the connection was lost while inactive, activating reconnects.
+`activate` | Asks GPSd to stream (`gps_stream(WATCH_ENABLE)`) and starts polling it. The publishers, which drop messages while inactive, begin publishing. While active, a lost connection is retried every `reconnect_interval` rather than failing the node. If the connection was lost while inactive, activating reconnects.
 `deactivate` | Stops polling and stops the stream, but holds the connection open so reactivating it does not force a reconnect.
 `cleanup` | Destroys the publishers and parsers and closes the connection (`gps_close`), returning the node to unconfigured.
 `shutdown` | Deactivates and cleans up, from whatever state the node is in.

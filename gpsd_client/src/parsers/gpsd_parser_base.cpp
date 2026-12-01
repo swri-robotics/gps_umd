@@ -101,9 +101,17 @@ double GpsdParserBase::variance(double uncertainty) const
 
 bool GpsdParserBase::hasValidVariance(const gps_data_t & data)
 {
-  return std::isfinite(data.fix.epx) &&
-         std::isfinite(data.fix.epy) &&
-         std::isfinite(data.fix.epv);
+  /* A 2D fix has no altitude, so GPSd rarely has a vertical uncertainty for
+   * one, and its horizontal ones are all the fix needs. Requiring epv as well
+   * would throw away the covariance of every 2D fix, and with
+   * check_fix_by_variance the fix itself. Stale fixes are still caught: GPSd
+   * reports all three as NaN once the solution goes away.
+   */
+  const bool horizontal = std::isfinite(data.fix.epx) && std::isfinite(data.fix.epy);
+  if (data.fix.mode == MODE_2D) {
+    return horizontal;
+  }
+  return horizontal && std::isfinite(data.fix.epv);
 }
 
 int16_t GpsdParserBase::mapGpsFixStatus(int gpsd_status, bool sbas_used) const
@@ -325,12 +333,17 @@ std::optional<sensor_msgs::msg::NavSatFix> GpsdParserBase::parseNavSatFix(
 
   /* Covariance is a 3x3 matrix, and this sets the diagonal elements from the
    * reported uncertainties; see variance(). GPSd reports an uncertainty it
-   * does not have as NaN, so the matrix is only advertised as known when all
-   * three are finite; otherwise it stays zero-filled and UNKNOWN, since
-   * NavSatFix has no way to mark individual elements as missing and
-   * downstream consumers are entitled to treat a KNOWN covariance as usable
-   * numbers. This matters when check_fix_by_variance is off because when it is
-   * on, a fix with a NaN uncertainty has already been dropped above.
+   * does not have as NaN, and NavSatFix has no way to mark individual elements
+   * as missing, while downstream consumers are entitled to treat a KNOWN
+   * covariance as usable numbers. So the matrix is only advertised as known
+   * when every uncertainty the fix needs is finite (see hasValidVariance());
+   * otherwise it stays zero-filled and UNKNOWN. This matters when
+   * check_fix_by_variance is off because when it is on, such a fix has already
+   * been dropped above.
+   *
+   * The one NaN a known matrix can hold is the vertical variance of a 2D fix,
+   * whose altitude is NaN too: a consumer that reads z already has to handle
+   * an unknown altitude, and the horizontal variances are kept.
    */
   if (hasValidVariance(data)) {
     // legacy_fix_semantics keeps what earlier releases published: the

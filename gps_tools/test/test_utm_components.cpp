@@ -108,7 +108,7 @@ private:
   static class_loader::ClassLoader & loaderFor(const std::string & library)
   {
     static auto * loaders = new std::map<std::string, class_loader::ClassLoader *>();
-    class_loader::ClassLoader *& loader = (*loaders)[library];
+    auto & loader = (*loaders)[library];
     if (loader == nullptr) {
       loader = new class_loader::ClassLoader(library);
     }

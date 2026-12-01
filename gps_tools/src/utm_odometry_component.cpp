@@ -30,7 +30,9 @@
  * Translates sensor_msgs/NavSat{Fix,Status} into nav_msgs/Odometry using UTM
  */
 
+#include <array>
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>
@@ -114,19 +116,35 @@ public:
           odom.pose.pose.orientation.z = 0;
           odom.pose.pose.orientation.w = 1;
 
+          /* NavSatFix marks a covariance it does not have with
+           * COVARIANCE_TYPE_UNKNOWN and leaves the matrix zero-filled, as
+           * gpsd_client does whenever GPSd lacks an uncertainty the fix needs.
+           * Odometry has no such marker, and copying the zeros would claim a
+           * perfectly known position, which a filter would trust over
+           * everything else. NaN says "unknown" instead. A known matrix is
+           * copied as it is, including the NaN vertical variance gpsd_client
+           * gives a 2D fix, so its horizontal variances survive.
+           */
+          std::array<double, 9> position_covariance = fix->position_covariance;
+          if (fix->position_covariance_type ==
+            sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN)
+          {
+            position_covariance.fill(std::numeric_limits<double>::quiet_NaN());
+          }
+
           // Use ENU covariance to build XYZRPY covariance
           std::array<double, 36> covariance = {{
-            fix->position_covariance[0],
-            fix->position_covariance[1],
-            fix->position_covariance[2],
+            position_covariance[0],
+            position_covariance[1],
+            position_covariance[2],
             0, 0, 0,
-            fix->position_covariance[3],
-            fix->position_covariance[4],
-            fix->position_covariance[5],
+            position_covariance[3],
+            position_covariance[4],
+            position_covariance[5],
             0, 0, 0,
-            fix->position_covariance[6],
-            fix->position_covariance[7],
-            fix->position_covariance[8],
+            position_covariance[6],
+            position_covariance[7],
+            position_covariance[8],
             0, 0, 0,
             0, 0, 0, rot_cov_, 0, 0,
             0, 0, 0, 0, rot_cov_, 0,

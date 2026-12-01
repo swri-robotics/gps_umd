@@ -36,6 +36,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -43,6 +44,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -50,6 +52,7 @@
 #include <lifecycle_msgs/msg/state.hpp>
 #include <lifecycle_msgs/msg/transition.hpp>
 #include <lifecycle_msgs/srv/change_state.hpp>
+#include <rclcpp/parameter_map.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <gpsd_client/gpsd_client_component.hpp>
@@ -231,8 +234,18 @@ protected:
   {
     static int count = 0;
     ns_ = "/node_test_" + std::to_string(count++);
-    parameters.emplace_back("host", "127.0.0.1");
-    parameters.emplace_back("port", fake_.port());
+    // Point the node at the fake GPSd, unless the test says otherwise.
+    auto has = [&parameters](const std::string & name) {
+        return std::any_of(
+          parameters.begin(), parameters.end(),
+          [&name](const rclcpp::Parameter & p) {return p.get_name() == name;});
+      };
+    if (!has("host")) {
+      parameters.emplace_back("host", "127.0.0.1");
+    }
+    if (!has("port")) {
+      parameters.emplace_back("port", fake_.port());
+    }
     rclcpp::NodeOptions options;
     options.arguments({"--ros-args", "-r", "__ns:=" + ns_});
     options.parameter_overrides(parameters);
@@ -261,6 +274,22 @@ protected:
       std::this_thread::sleep_for(10ms);
     }
     FAIL() << "the node's topics never connected";
+  }
+
+  /* Wait until the fix topics' publishers are gone, as they are after a
+   * lifecycle cleanup. Otherwise the next waitForDiscovery() can return on the
+   * old match, before the recreated publishers have been discovered.
+   */
+  void waitForPublishersGone()
+  {
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (!fix_->connected() && !extended_fix_->connected()) {
+        return;
+      }
+      std::this_thread::sleep_for(10ms);
+    }
+    FAIL() << "the node's publishers outlived it";
   }
 
   size_t publishers(const std::string & topic)
@@ -459,6 +488,31 @@ TEST_F(ClientNode, CheckFixByVarianceDropsOnlyTheNavSatFix)
   EXPECT_TRUE(fix_->next().has_value());
 }
 
+TEST_F(ClientNode, CheckFixByVariancePublishesA2DFixWithItsHorizontalCovariance)
+{
+  // As GPSd sends a 2D fix: no altitude, and no vertical uncertainty.
+  start({rclcpp::Parameter("check_fix_by_variance", true)});
+  waitForDiscovery();
+  gpsd_client::test::Tpv tpv = threeDFix();
+  tpv.mode = MODE_2D;
+  tpv.alt_hae = NAN;
+  tpv.alt_msl = NAN;
+  tpv.epv = NAN;
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(tpv)));
+
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value()) << "the 2D fix was dropped";
+  EXPECT_EQ(NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN, fix->position_covariance_type);
+  EXPECT_DOUBLE_EQ(Variance(1.5), fix->position_covariance[0]);
+  EXPECT_DOUBLE_EQ(Variance(2.5), fix->position_covariance[4]);
+  EXPECT_TRUE(std::isnan(fix->position_covariance[8]));
+  EXPECT_TRUE(std::isnan(fix->altitude));
+
+  auto extended = extended_fix_->next();
+  ASSERT_TRUE(extended.has_value());
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_FIX, extended->status.status);
+}
+
 TEST_F(ClientNode, WithoutCheckFixByVarianceMarksTheCovarianceUnknown)
 {
   start();
@@ -563,6 +617,84 @@ TEST_F(ClientNode, JsonTopicCarriesEveryReportAndTheFixTopicsTheLatest)
   EXPECT_DOUBLE_EQ(29.3, fix->latitude);
 }
 
+TEST_F(ClientNode, CarriesAFullSkyviewIntactOnEveryTopic)
+{
+  /* A SKY report listing MAXCHANNELS satellites is the longest report GPSd
+   * sends, and runs past GPS_JSON_RESPONSE_MAX. That is the range where the
+   * node's message_ buffer has to match libgps's own, since gps_read() copies
+   * the whole line into it regardless of the size it is given; see
+   * GPSDClientBase. Under AddressSanitizer this is the test that would catch a
+   * buffer sized to the nominal maximum.
+   */
+  start({rclcpp::Parameter("publish_gpsd_json", true),
+      rclcpp::Parameter("publish_gpsd_raw", true)});
+  waitForDiscovery(true, true);
+
+  std::vector<gpsd_client::test::Satellite> satellites(MAXCHANNELS);
+  for (size_t i = 0; i < satellites.size(); ++i) {
+    satellites[i].prn = static_cast<int>(i + 1);
+    satellites[i].elevation = 45.25;
+    satellites[i].azimuth = 123.5;
+    satellites[i].snr = 41.75;
+    satellites[i].used = i < 12;
+  }
+  const std::string sky = gpsd_client::test::skyJson(satellites);
+#ifdef GPS_JSON_RESPONSE_MAX
+  const size_t nominal_max = GPS_JSON_RESPONSE_MAX;
+#else
+  const size_t nominal_max = 10240;
+#endif
+  ASSERT_GT(sky.size(), nominal_max) << "the report no longer exercises the long-line case";
+
+  // In one write, so the fix and the skyview are usually published together.
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix()) + "\r\n" + sky + "\r\n"));
+
+  // The JSON topic carries the line byte for byte.
+  bool json_seen = false;
+  while (auto json = json_->next()) {
+    if (json->json.rfind("{\"class\":\"SKY\"", 0) == 0) {
+      EXPECT_EQ(sky, json->json.substr(0, sky.size()));
+      json_seen = true;
+      break;
+    }
+  }
+  EXPECT_TRUE(json_seen) << "the SKY report never reached gpsd_json";
+
+  // extended_fix and gpsd_raw carry every satellite. A cycle can land between
+  // the two reports, so look past an earlier message without the skyview.
+  std::optional<GPSFix> extended_fix;
+  while ((extended_fix = extended_fix_->next())) {
+    if (extended_fix->status.satellites_visible > 0) {
+      break;
+    }
+  }
+  ASSERT_TRUE(extended_fix.has_value()) << "no extended_fix carried the skyview";
+  EXPECT_EQ(MAXCHANNELS, extended_fix->status.satellites_visible);
+  ASSERT_EQ(static_cast<size_t>(MAXCHANNELS), extended_fix->status.satellite_visible_prn.size());
+  EXPECT_EQ(MAXCHANNELS, extended_fix->status.satellite_visible_prn.back());
+  EXPECT_EQ(12u, extended_fix->status.satellite_used_prn.size());
+
+  std::optional<GpsdRawMsg> raw;
+  while ((raw = raw_->next())) {
+    if (raw->satellites_visible > 0) {
+      break;
+    }
+  }
+  ASSERT_TRUE(raw.has_value()) << "no gpsd_raw carried the skyview";
+  ASSERT_EQ(static_cast<size_t>(MAXCHANNELS), raw->skyview_prn.size());
+  EXPECT_EQ(MAXCHANNELS, raw->skyview_prn.back());
+
+  // And the connection survived it: the next report arrives as usual.
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix(32.0))));
+  std::optional<NavSatFix> fix;
+  while ((fix = fix_->next())) {
+    if (fix->latitude == 32.0) {
+      break;
+    }
+  }
+  EXPECT_TRUE(fix.has_value()) << "nothing published after the long report";
+}
+
 TEST(PublishRate, IsClampedToWhatTheTimerCanRun)
 {
   EXPECT_EQ(1, gpsd_client::clampPublishRate(-5));
@@ -589,6 +721,65 @@ TEST_F(ClientNode, FallsBackToOneHertzForAnInvalidPublishRate)
   waitForDiscovery();
   ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
   EXPECT_TRUE(fix_->next(3s).has_value());
+}
+
+TEST_F(ClientNode, PublishesAtMostAtPublishRate)
+{
+  /* The node publishes once per poll however many reports arrive, so a steady
+   * stream of reports is published at publish_rate. Two seconds at 2 Hz is
+   * four fixes; the default 10 Hz would give about twenty. The bounds leave
+   * room for a late first poll and a loaded machine on both sides.
+   */
+  start({rclcpp::Parameter("publish_rate", 2)});
+  waitForDiscovery();
+
+  const auto end = std::chrono::steady_clock::now() + 2s;
+  while (std::chrono::steady_clock::now() < end) {
+    ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+    std::this_thread::sleep_for(20ms);
+  }
+  // Let the last poll after the stream land before counting.
+  std::this_thread::sleep_for(600ms);
+
+  const size_t published = fix_->waitForCount(0, 0ms).size();
+  EXPECT_GE(published, 2u);
+  EXPECT_LE(published, 7u) << "publish_rate did not limit the rate";
+}
+
+TEST_F(ClientNode, OverrideAugmentationSourceReportsDgpsAsSbas)
+{
+  // No SBAS satellite in the skyview, so only the parameter can make it SBAS.
+  gpsd_client::test::Tpv dgps = threeDFix();
+  dgps.status = gpsd_client::gps_h::kStatusDgps;
+
+  start({rclcpp::Parameter("override_augmentation_source", true)});
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(dgps)));
+
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatStatus::STATUS_SBAS_FIX, fix->status.status);
+  auto extended = extended_fix_->next();
+  ASSERT_TRUE(extended.has_value());
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_SBAS_FIX, extended->status.status);
+}
+
+TEST_F(ClientNode, WithoutOverrideAugmentationSourceDgpsStaysGroundBased)
+{
+  // The control for the test above: the same report, without the parameter.
+  gpsd_client::test::Tpv dgps = threeDFix();
+  dgps.status = gpsd_client::gps_h::kStatusDgps;
+
+  start();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(dgps)));
+
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(NavSatStatus::STATUS_GBAS_FIX, fix->status.status);
+  auto extended = extended_fix_->next();
+  ASSERT_TRUE(extended.has_value());
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX, extended->status.status);
 }
 
 TEST_F(ClientNode, DoesNotHoldTheExecutor)
@@ -661,6 +852,27 @@ TEST_F(ClientNode, ZeroReconnectIntervalDoesNotReconnect)
   EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node reconnected anyway";
 }
 
+TEST_F(ClientNode, NegativeReconnectIntervalDoesNotReconnect)
+{
+  // "0 or less" disables reconnecting, not just 0.
+  start({rclcpp::Parameter("reconnect_interval", -1.0)});
+  waitForDiscovery();
+  fake_.disconnect();
+  EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node reconnected anyway";
+}
+
+TEST_F(ClientNode, ConnectsToTheHostItIsGiven)
+{
+  /* The fake GPSd listens on 127.0.0.1 only. The default host, localhost,
+   * reaches it too, so only a host it cannot reach shows the parameter is
+   * read. 127.0.0.2 is loopback as well, so the attempt is refused at once
+   * rather than timing out. The node retries every reconnect_interval, which
+   * the wait below spans twice over.
+   */
+  create({rclcpp::Parameter("host", "127.0.0.2")});
+  EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node ignored host and reached 127.0.0.1";
+}
+
 TEST_F(ClientNode, ReconnectIntervalSpacesAttempts)
 {
   start({rclcpp::Parameter("reconnect_interval", 2.0)});
@@ -683,10 +895,29 @@ class LifecycleNode : public NodeTest<gpsd_client::GPSDClientLifecycleComponent>
 protected:
   void SetUp() override
   {
-    create();
+    startWith({});
+  }
+
+  void startWith(const std::vector<rclcpp::Parameter> & parameters)
+  {
+    create(parameters);
     change_state_ = listener_->create_client<lifecycle_msgs::srv::ChangeState>(
       ns_ + "/gpsd_client/change_state");
     ASSERT_TRUE(change_state_->wait_for_service(5s));
+  }
+
+  uint8_t state()
+  {
+    return node_->get_current_state().id();
+  }
+
+  /// Configure and activate, and wait for the stream to start.
+  void activate()
+  {
+    ASSERT_TRUE(transition(Transition::TRANSITION_CONFIGURE));
+    ASSERT_TRUE(fake_.acceptClient()) << "configure did not connect";
+    ASSERT_TRUE(transition(Transition::TRANSITION_ACTIVATE));
+    ASSERT_FALSE(fake_.waitFor("?WATCH=").empty()) << "activate did not start the stream";
   }
 
   void TearDown() override
@@ -778,6 +1009,168 @@ TEST_F(LifecycleNode, CleanupClosesTheConnection)
   ASSERT_TRUE(transition(Transition::TRANSITION_CONFIGURE));
   ASSERT_TRUE(fake_.acceptClient());
   ASSERT_TRUE(transition(Transition::TRANSITION_CLEANUP));
+  EXPECT_TRUE(fake_.waitForClose());
+}
+
+TEST_F(LifecycleNode, ConfiguresAgainAfterCleanup)
+{
+  /* Parameters are declared in the constructor and host_ and port_ are only
+   * rewritten while the connection is closed, precisely so that this works;
+   * see GPSDClientBase::doConfigure().
+   */
+  activate();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  ASSERT_TRUE(fix_->next().has_value());
+  ASSERT_TRUE(extended_fix_->next().has_value());
+
+  ASSERT_TRUE(transition(Transition::TRANSITION_DEACTIVATE));
+  ASSERT_TRUE(transition(Transition::TRANSITION_CLEANUP));
+  ASSERT_TRUE(fake_.waitForClose());
+  fake_.disconnect();
+  waitForPublishersGone();
+
+  activate();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix(31.0))));
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value()) << "the reconfigured node published nothing";
+  EXPECT_DOUBLE_EQ(31.0, fix->latitude);
+  auto extended_fix = extended_fix_->next();
+  ASSERT_TRUE(extended_fix.has_value());
+  EXPECT_DOUBLE_EQ(31.0, extended_fix->latitude);
+}
+
+TEST_F(LifecycleNode, ConfigureReadsParametersChangedSinceTheLastOne)
+{
+  // Parameters are read on every configure, not once at construction, so a
+  // cleanup and configure picks up new values, opt-in topics included.
+  activate();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  auto before = fix_->next();
+  ASSERT_TRUE(before.has_value());
+  EXPECT_EQ("gps", before->header.frame_id);
+  EXPECT_EQ(0u, publishers("gpsd_json"));
+
+  ASSERT_TRUE(transition(Transition::TRANSITION_DEACTIVATE));
+  ASSERT_TRUE(transition(Transition::TRANSITION_CLEANUP));
+  ASSERT_TRUE(fake_.waitForClose());
+  fake_.disconnect();
+  waitForPublishersGone();
+
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("frame_id", "antenna")).successful);
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("publish_gpsd_json", true)).successful);
+
+  activate();
+  waitForDiscovery(false, true);
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix(31.0))));
+  auto after = fix_->next();
+  ASSERT_TRUE(after.has_value());
+  EXPECT_DOUBLE_EQ(31.0, after->latitude);
+  EXPECT_EQ("antenna", after->header.frame_id);
+  auto json = json_->next();
+  ASSERT_TRUE(json.has_value()) << "gpsd_json was not enabled by the new configure";
+  EXPECT_EQ("antenna", json->header.frame_id);
+}
+
+TEST_F(LifecycleNode, ShutdownFromActiveClosesTheConnection)
+{
+  activate();
+  ASSERT_TRUE(transition(Transition::TRANSITION_ACTIVE_SHUTDOWN));
+  EXPECT_TRUE(fake_.waitForClose());
+  EXPECT_EQ(lifecycle_msgs::msg::State::PRIMARY_STATE_FINALIZED, state());
+}
+
+TEST_F(LifecycleNode, DestroyingAnActiveNodeClosesTheConnection)
+{
+  // As unloading the component from a container does.
+  activate();
+  node_spinner_.reset();
+  change_state_.reset();
+  node_.reset();
+  EXPECT_TRUE(fake_.waitForClose());
+}
+
+/// A managed node that does not reconnect on its own.
+class LifecycleNodeWithoutReconnecting : public LifecycleNode
+{
+protected:
+  void SetUp() override
+  {
+    startWith({rclcpp::Parameter("reconnect_interval", 0.0)});
+  }
+};
+
+TEST_F(LifecycleNodeWithoutReconnecting, ActivateFailsOnceGpsdIsGoneAndCleanupRecovers)
+{
+  activate();
+  fake_.disconnect();
+  // Give the 10 Hz poll time to notice; with reconnecting off it closes for good.
+  std::this_thread::sleep_for(1s);
+  EXPECT_FALSE(fake_.acceptClient(500ms)) << "the node reconnected anyway";
+
+  ASSERT_TRUE(transition(Transition::TRANSITION_DEACTIVATE));
+  EXPECT_FALSE(transition(Transition::TRANSITION_ACTIVATE))
+    << "activated with no connection and nothing to retry it";
+  EXPECT_EQ(lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE, state());
+
+  // A failed activation leaves the publishers off, not half-enabled.
+  waitForDiscovery();
+  EXPECT_TRUE(fix_->staysQuiet(500ms));
+
+  ASSERT_TRUE(transition(Transition::TRANSITION_CLEANUP));
+  waitForPublishersGone();
+  activate();
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  EXPECT_TRUE(fix_->next().has_value()) << "cleanup and configure did not recover the node";
+}
+
+TEST_F(ClientNode, ShippedConfigMatchesTheDeclaredParameters)
+{
+  /* gpsd_client-launch.py passes config/gpsd_client.yaml to the node. Every
+   * value is read with get_parameter_or(), so a key the node does not declare
+   * -- a typo, or one left behind by a rename -- is dropped without a word and
+   * the node quietly runs on its default.
+   */
+  const rclcpp::ParameterMap map = rclcpp::parameter_map_from_yaml_file(GPSD_CLIENT_CONFIG);
+  const auto entry = map.find("/gpsd_client");
+  ASSERT_NE(map.end(), entry) << "no /gpsd_client section in " << GPSD_CLIENT_CONFIG;
+  const std::vector<rclcpp::Parameter> & shipped = entry->second;
+
+  start(shipped);
+
+  std::set<std::string> shipped_names;
+  for (const rclcpp::Parameter & parameter : shipped) {
+    SCOPED_TRACE(parameter.get_name());
+    shipped_names.insert(parameter.get_name());
+    ASSERT_TRUE(node_->has_parameter(parameter.get_name()))
+      << "the file sets a parameter the node does not declare";
+    // Also catches a value of the wrong type, such as 10.0 for an integer.
+    EXPECT_EQ(parameter, node_->get_parameter(parameter.get_name()));
+  }
+
+  // And the other way round: everything the node declares is in the file,
+  // except what only makes sense per installation, and rclcpp's own.
+  const std::set<std::string> not_shipped = {"host", "port"};
+  for (const std::string & name : node_->list_parameters({}, 0).names) {
+    if (name == "use_sim_time" || name == "start_type_description_service" ||
+      name.rfind("qos_overrides.", 0) == 0)
+    {
+      continue;
+    }
+    if (not_shipped.count(name) == 0) {
+      EXPECT_EQ(1u, shipped_names.count(name)) << name << " is declared but not in the file";
+    }
+  }
+}
+
+TEST_F(ClientNode, DestroyingTheNodeClosesTheConnection)
+{
+  start();
+  node_spinner_.reset();
+  node_.reset();
   EXPECT_TRUE(fake_.waitForClose());
 }
 

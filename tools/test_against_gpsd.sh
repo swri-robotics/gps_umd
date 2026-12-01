@@ -34,6 +34,11 @@
 #                    every version; point this at a restored CI cache to skip
 #                    building it at all.
 #                    Defaults to <cache>/msgs/install.
+#   GPSD_BUILD_ONLY  build (or restore) libgps for each version and stop there,
+#                    without building or testing gpsd_client. For a caller that
+#                    builds gpsd_client itself against <cache>/install/<ver>,
+#                    as .github/workflows/sanitizers.yml does with sanitizer
+#                    flags. Not combinable with GPSD_FULL_BUILD.
 #
 # Requirements. None of these are declared in any package.xml -- they build
 # GPSd and this harness, not the packages' tests, so `rosdep install` does not
@@ -103,6 +108,11 @@ dump_log() {
 
 # True if $1 >= $2 in version order.
 version_ge() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]; }
+
+if [ -n "${GPSD_BUILD_ONLY:-}" ] && [ -n "${GPSD_FULL_BUILD:-}" ]; then
+  # A full build exists to run the gpsfake suite, which build-only skips.
+  die "GPSD_BUILD_ONLY and GPSD_FULL_BUILD cannot be combined"
+fi
 
 command -v git >/dev/null || die "git is required"
 command -v scons >/dev/null || die "scons is required (apt install scons)"
@@ -385,6 +395,11 @@ for ver in ${VERSIONS}; do
   parser=$(parser_for_api "${api}")
 
   raw=$(raw_message_for_api "${api}")
+  if [ -n "${GPSD_BUILD_ONLY:-}" ]; then
+    echo "GPSd ${ver}: libgps (API ${api}) at ${prefix}"
+    RESULTS="${RESULTS}${ver}|${api}|${raw}|BUILT\n"
+    continue
+  fi
   log "GPSd ${ver} (API ${api}, ${parser}, ${raw}): building gpsd_client and testing"
   build_and_test_client "${ver}"
   case $? in

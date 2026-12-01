@@ -1,0 +1,125 @@
+name: sanitizers
+
+# Builds gpsd_client and gps_tools with AddressSanitizer and
+# UndefinedBehaviorSanitizer and runs their gtests.
+#
+# gpsd_client rests on memory rules that no ordinary test can see broken:
+# gps_open() keeps raw pointers into host_ and port_, gps_read() copies a whole
+# line into message_ whatever length it is given, and member declaration order
+# decides what outlives the connection. A violation of any of them usually
+# still produces the right messages, so only a sanitizer catches it.
+# CarriesAFullSkyviewIntactOnEveryTopic in test_gpsd_client_node exists to
+# drive the long-line case here.
+#
+# Pinned to one GPSd, built from source, rather than whatever libgps-dev the
+# distribution ships. The long-line case only exists in newer libgps: up to
+# 3.24, gps_read() copies with strlcpy() bounded by the caller's size, and only
+# later releases memcpy() the whole line. A distribution libgps old enough to
+# predate that would let this job pass without ever exercising it. Keep the
+# version at or above the newest release that copies with memcpy().
+#
+# Only Lyrical: what this checks is the packages' own memory handling, which
+# does not change between ROS distributions, and every distribution already
+# runs the same tests without sanitizers in its own workflow.
+#
+# Only the gtests run. The launch and pytest suites start Python and
+# component_container, which are not built with the sanitizer runtime and
+# cannot load sanitized libraries without LD_PRELOAD tricks. The gtests already
+# load both nodes and both UTM components in-process.
+
+on:
+  push:
+    branches: [ros2-devel]
+  pull_request:
+    paths:
+      - 'gps_msgs/**'
+      - 'gps_tools/**'
+      - 'gpsd_client/**'
+      - 'tools/test_against_gpsd.sh'
+      - 'tools/lsan.supp'
+      - '.github/workflows/sanitizers.yml'
+  workflow_dispatch:
+
+jobs:
+  asan_ubsan:
+    name: ASan + UBSan
+    runs-on: ubuntu-latest
+    container: ros:lyrical-ros-base
+    env:
+      # The GPSd this job builds against, and the API pair it must report.
+      GPSD_VERSION: '3.27.5'
+      GPSD_API: '16.1'
+      # Leaks matter here: skipping gps_close() leaks libgps's private buffer
+      # and socket every time a container unloads the node.
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/gps_umd
+
+      - name: Install build tools and workspace dependencies
+        run: |
+          apt-get update
+          # scons builds libgps. python3-dev and python3-numpy are for
+          # gps_msgs' Python bindings; see tools/test_against_gpsd.sh.
+          apt-get install -y --no-install-recommends scons pkg-config \
+            python3-dev python3-numpy
+          rosdep update
+          # Never the system libgps: with none installed, nothing can link
+          # against it instead of the pinned build.
+          rosdep install --from-paths src --ignore-src -y \
+            --skip-keys "libgps gpsd"
+
+      - name: Cache gpsd build
+        uses: actions/cache@v4
+        with:
+          # The same paths and key as gpsd_api_shared.yml uses for this
+          # version, so the two jobs share one libgps-only build.
+          path: |
+            .gpsd_versions/gpsd
+            .gpsd_versions/install
+          key: gpsd-${{ runner.os }}-${{ env.GPSD_VERSION }}-v3
+
+      - name: Build libgps ${{ env.GPSD_VERSION }}
+        shell: bash
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          GPSD_BUILD_ONLY=1 src/gps_umd/tools/test_against_gpsd.sh "${GPSD_VERSION}"
+          prefix=.gpsd_versions/install/${GPSD_VERSION}
+          major=$(awk '$2 == "GPSD_API_MAJOR_VERSION" { print $3 }' "${prefix}/include/gps.h")
+          minor=$(awk '$2 == "GPSD_API_MINOR_VERSION" { print $3 }' "${prefix}/include/gps.h")
+          echo "gps.h reports API ${major}.${minor}, expected ${GPSD_API}"
+          test "${major}.${minor}" = "${GPSD_API}"
+
+      - name: Build
+        shell: bash
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          prefix=${GITHUB_WORKSPACE}/.gpsd_versions/install/${GPSD_VERSION}
+          libgps=$(find "${prefix}" -name libgps.so -print -quit)
+          test -n "${libgps}"
+          # The messages need no instrumenting, and it is slow.
+          colcon build --packages-select gps_msgs
+          source install/setup.bash
+          SAN="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          colcon build --packages-select gpsd_client gps_tools \
+            --cmake-args -DCMAKE_BUILD_TYPE=Debug \
+              "-DCMAKE_CXX_FLAGS=${SAN}" \
+              "-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined" \
+              "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined" \
+              "-Dlibgps_INCLUDE_DIRS=${prefix}/include" \
+              "-Dlibgps_LIBRARIES=${libgps}"
+
+      - name: Run the gtests
+        shell: bash
+        run: |
+          source install/setup.bash
+          # Leaks in ROS 2 itself, each explained in the file. Set here, not in
+          # env:, because github.workspace is the host's path in a container job.
+          export LSAN_OPTIONS="suppressions=${GITHUB_WORKSPACE}/src/gps_umd/tools/lsan.supp"
+          colcon test --packages-select gpsd_client gps_tools \
+            --event-handlers console_direct+ \
+            --ctest-args -R '^test_(gpsd_parser|gpsd_raw_parser|gpsd_json_fixture|gpsd_raw_include_order|gps_h|gpsd_lifecycle|gpsd_client_node|conversions|conversions_deprecated_header|utm_components)$'
+          # colcon test exits 0 on test failures; test-result does not.
+          colcon test-result --verbose

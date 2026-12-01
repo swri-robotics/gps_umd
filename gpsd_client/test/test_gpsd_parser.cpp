@@ -331,6 +331,75 @@ TEST(GpsdParser, NanVarianceMarksCovarianceUnknown)
   }
 }
 
+TEST(GpsdParser, TwoDFixKeepsItsHorizontalCovariance)
+{
+  // GPSd rarely has a vertical uncertainty without an altitude. The horizontal
+  // variances are still known, and the vertical one is NaN, like the altitude.
+  auto parser = makeParser();
+  gps_data_t data = makeThreeDFix();
+  data.fix.mode = MODE_2D;
+  data.fix.epv = std::nan("");
+
+  auto fix = parser->parseNavSatFix(data, rclcpp::Time(42, 0));
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(
+    fix->position_covariance_type, sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN);
+  EXPECT_DOUBLE_EQ(fix->position_covariance[0], expectedVariance(1.5));
+  EXPECT_DOUBLE_EQ(fix->position_covariance[4], expectedVariance(2.5));
+  EXPECT_TRUE(std::isnan(fix->position_covariance[8]));
+  EXPECT_TRUE(std::isnan(fix->altitude));
+
+  gps_msgs::msg::GPSFix gps_fix = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  EXPECT_EQ(
+    gps_fix.position_covariance_type, gps_msgs::msg::GPSFix::COVARIANCE_TYPE_DIAGONAL_KNOWN);
+  EXPECT_DOUBLE_EQ(gps_fix.position_covariance[0], expectedVariance(1.5));
+  EXPECT_DOUBLE_EQ(gps_fix.position_covariance[4], expectedVariance(2.5));
+  EXPECT_TRUE(std::isnan(gps_fix.position_covariance[8]));
+}
+
+TEST(GpsdParser, TwoDFixWithoutAHorizontalUncertaintyIsUnknown)
+{
+  auto parser = makeParser();
+  gps_data_t data = makeThreeDFix();
+  data.fix.mode = MODE_2D;
+  data.fix.epy = std::nan("");
+
+  auto fix = parser->parseNavSatFix(data, rclcpp::Time(42, 0));
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->position_covariance_type, sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN);
+  EXPECT_EQ(
+    parser->parseGpsFix(data, rclcpp::Time(42, 0)).position_covariance_type,
+    gps_msgs::msg::GPSFix::COVARIANCE_TYPE_UNKNOWN);
+}
+
+TEST(GpsdParser, CheckFixByVarianceHoldsA2DFixOnlyToItsHorizontalUncertainties)
+{
+  auto context = makeContext();
+  context.check_fix_by_variance = true;
+  auto parser = makeParser(context);
+
+  gps_data_t two_d = makeThreeDFix();
+  two_d.fix.mode = MODE_2D;
+  two_d.fix.epv = std::nan("");
+  EXPECT_TRUE(parser->parseNavSatFix(two_d, rclcpp::Time(42, 0)).has_value());
+  EXPECT_EQ(
+    parser->parseGpsFix(two_d, rclcpp::Time(42, 0)).status.status,
+    gps_msgs::msg::GPSStatus::STATUS_FIX);
+
+  // Without a horizontal uncertainty it is still dropped ...
+  gps_data_t no_epx = two_d;
+  no_epx.fix.epx = std::nan("");
+  EXPECT_FALSE(parser->parseNavSatFix(no_epx, rclcpp::Time(42, 0)).has_value());
+  EXPECT_EQ(
+    parser->parseGpsFix(no_epx, rclcpp::Time(42, 0)).status.status,
+    gps_msgs::msg::GPSStatus::STATUS_NO_FIX);
+
+  // ... and a 3D fix still needs its vertical one.
+  gps_data_t three_d = makeThreeDFix();
+  three_d.fix.epv = std::nan("");
+  EXPECT_FALSE(parser->parseNavSatFix(three_d, rclcpp::Time(42, 0)).has_value());
+}
+
 TEST(GpsdParser, UncertaintyToSigmaScalesTheCovariance)
 {
   // 1.0 treats GPSd's uncertainties as standard deviations.

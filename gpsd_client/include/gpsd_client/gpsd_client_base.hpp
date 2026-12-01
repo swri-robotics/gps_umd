@@ -522,7 +522,8 @@ private:
 #ifdef GPS_JSON_RESPONSE_MAX
   char message_[GPS_JSON_RESPONSE_MAX * 2] {};
 #else
-  // Not defined before API 14; this is the value those releases used.
+  // gps.h only defines it from GPSd 3.25. Every earlier supported release
+  // (3.20 through 3.24) defines it privately in gps_json.h as 10240.
   char message_[10240 * 2] {};
 #endif
 

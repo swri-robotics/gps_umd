@@ -84,7 +84,8 @@ private:
   /// A variance, in m², from one of GPSd's position uncertainties, in m.
   [[nodiscard]] double variance(double uncertainty) const;
 
-  /// True if epx/epy/epv are all finite.
+  /// True if the uncertainties the fix needs are finite: epx and epy for a 2D
+  /// fix, which has no altitude, and epv too otherwise.
   static bool hasValidVariance(const gps_data_t & data);
 
   [[nodiscard]] int16_t mapGpsFixStatus(int gpsd_status, bool sbas_used) const;

@@ -2,7 +2,7 @@
 
 GPSd bumps `GPSD_API_MAJOR_VERSION` / `GPSD_API_MINOR_VERSION` every year or
 two, and each bump needs a new `GPSDRaw<MAJOR>v<MINOR>` and its parser. This is
-the procedure. It is short because the generator does most of it; the parts
+the procedure. It is short because the generator does most of it. The parts
 that need judgement are called out, and every one of them has bitten this
 package at least once.
 
@@ -14,8 +14,8 @@ the message layout and the GPSd behaviours they describe.
 
 **An API pair names a *range* of header states, not one state.** GPSd bumps the
 version when a breaking change begins, then keeps adding fields under the same
-number until the next bump. So "API 13" is not a fixed `gps.h`; `nSat` is absent
-at the start of API 13 and present at the end of it.
+number until the next bump. So "API 13" is not a fixed `gps.h`. For example,
+`nSat` is absent at the start of API 13 and present at the end of it.
 
 Every consequence in this document follows from that. In particular: a feature
 test of the form "API >= 13, therefore field X exists" is *wrong* unless you
@@ -49,8 +49,8 @@ reference rev, and you are done with this step.
 
 If the pair never shipped in a release — 9.1, 10.1 and 13.0 did not — find the
 commit that bumped *past* it and take its parent. Bound the search between the
-two surrounding tags; the pickaxe is instant that way and takes minutes over the
-whole history:
+two surrounding tags. The pickaxe is instant that way, but takes minutes over
+the whole history:
 
 ```bash
 git log --oneline --reverse -G'GPSD_API_M(AJ|IN)OR_VERSION' \
@@ -83,7 +83,7 @@ EXPECTED_MAXCHANNELS = {
 `EXPECTED_MAXCHANNELS` is a tripwire, not data. If the generator reports a
 mismatch, you read a different revision than you thought — do not "fix" it by
 editing the number until it agrees. Note the gps.h changelog has claimed values
-(185, 230) that no release ever shipped; trust the header at the rev.
+(185, 230) that no release ever shipped, so trust the header at the rev.
 
 The manifest drives the messages, the parser headers *and* the CI workflow
 files, so nothing else needs a version list.
@@ -98,8 +98,8 @@ git status --short          # new msg/, new parser header, new workflow
 
 The generator refuses to guess. Expect it to stop with a `SystemExit` on any of:
 
-* **an unmapped C type** — add it to the type map, with a test; silently
-  dropping a member would lose data with no trace
+* **an unmapped C type** — add it to the type map, with a test, because
+  silently dropping a member would lose data with no trace
 * **a colliding ROS field name** — two GPSd members that snake_case to the same
   thing
 * **an unknown `#ifdef`** — it resolves the conditionals it knows and refuses
@@ -128,8 +128,8 @@ adds one, add it to the relevant dispatch table:
 Derive the mapping from **GPSd's own writer code**, not from the arm's name.
 Several arms — `rtcm2_18` through `rtcm2_24`, and `subframe_t::sub4` — are
 declared in `gps.h` and written by nothing in GPSd. Mapping them by name pattern
-would publish uninitialised union bytes. There are tests pinning them empty;
-leave them that way unless you find the code that fills them.
+would publish uninitialised union bytes. There are tests pinning them empty,
+so leave them that way unless you find the code that fills them.
 
 ## 5. Add manual expectations
 
@@ -220,7 +220,7 @@ Hand-maintained, so do these yourself:
   where fields appeared without a bump
 
 Do **not** touch `CHANGELOG.rst`. Those are generated from commit history by a
-separate release tool; edit them by hand and your entry is clobbered or
+separate release tool. If you edit them by hand, your entry is clobbered or
 duplicated at the next release. Write what you would have put there into the
 commit message, which is what the tool actually reads.
 

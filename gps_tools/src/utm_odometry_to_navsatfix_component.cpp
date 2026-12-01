@@ -32,7 +32,9 @@
  * Added by Dheera Venkatraman (dheera@dheera.net)
  */
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <optional>
 #include <string>
 
@@ -134,6 +136,28 @@ public:
         fix.position_covariance[6] = odom->pose.covariance[12];
         fix.position_covariance[7] = odom->pose.covariance[13];
         fix.position_covariance[8] = odom->pose.covariance[14];
+
+        /* The inverse of UtmOdometryComponent: a position block that is NaN
+         * throughout is a covariance it did not have, which NavSatFix spells
+         * as zeros and COVARIANCE_TYPE_UNKNOWN. Otherwise the block is copied
+         * as it is, so it is KNOWN, or DIAGONAL_KNOWN when nothing is off the
+         * diagonal. That includes a NaN vertical variance alone, which is how
+         * gpsd_client publishes a 2D fix: the horizontal variances are kept.
+         * Odometry cannot say a covariance was APPROXIMATED, so that does not
+         * survive a round trip.
+         */
+        const auto & cov = fix.position_covariance;
+        const bool diagonal = cov[1] == 0.0 && cov[2] == 0.0 && cov[3] == 0.0 &&
+          cov[5] == 0.0 && cov[6] == 0.0 && cov[7] == 0.0;
+        if (std::all_of(cov.begin(), cov.end(), [](double v) {return std::isnan(v);})) {
+          fix.position_covariance.fill(0.0);
+          fix.position_covariance_type = sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN;
+        } else if (diagonal) {
+          fix.position_covariance_type =
+            sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
+        } else {
+          fix.position_covariance_type = sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_KNOWN;
+        }
 
         fix.status.status = sensor_msgs::msg::NavSatStatus::STATUS_FIX;
 

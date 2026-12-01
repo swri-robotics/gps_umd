@@ -104,7 +104,7 @@ brace. The macro over-reports.
 
 *Membership moves.* Members leave the union between versions without changing
 name or type. `attitude` is inside it through API 11.0 and outside from API
-12.0; `gst` is inside through API 13.0 and outside from API 14.0.
+12.0, and `gst` is inside through API 13.0 and outside from API 14.0.
 
 That matters because reading a union member the report did not populate is a
 read of an inactive union member — undefined behaviour, not merely a stale
@@ -195,8 +195,10 @@ number.
 **GPSd:** GPSd keeps reporting status OK once it has seen a fix, even after the
 current solution goes away.
 
-**Here:** the `check_fix_by_variance` parameter discards fixes whose `epx`,
-`epy` or `epv` are not finite, which rejects those stale results. It stays off
+**Here:** the `check_fix_by_variance` parameter discards fixes whose `epx` or
+`epy` are not finite, or whose `epv` is not finite on a 3D fix, which rejects
+those stale results: GPSd reports all three as `NaN` once the solution is gone.
+A 2D fix is not held to `epv`, which GPSd rarely has without an altitude. It stays off
 by default and never gates the raw topic — filtering there would make "raw"
 a misnomer.
 

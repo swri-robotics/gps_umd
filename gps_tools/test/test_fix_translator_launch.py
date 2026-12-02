@@ -79,11 +79,13 @@ class FixTranslatorLaunch(unittest.TestCase):
         rclpy.shutdown()
 
     def translate(self, in_type, in_topic, msg, out_type, out_topic):
-        # The translator's topics are transient local, so match them.
-        qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        # Publish with standard VOLATILE durability, as gpsd_client and other
+        # GPS drivers do, while verifying TRANSIENT_LOCAL output compatibility.
+        pub_qos = QoSProfile(depth=10, durability=DurabilityPolicy.VOLATILE)
+        sub_qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         received = []
-        sub = self.node.create_subscription(out_type, out_topic, received.append, qos)
-        pub = self.node.create_publisher(in_type, in_topic, qos)
+        sub = self.node.create_subscription(out_type, out_topic, received.append, sub_qos)
+        pub = self.node.create_publisher(in_type, in_topic, pub_qos)
         try:
             # Publish until the translator, started in another process, has
             # discovered this node and answered.

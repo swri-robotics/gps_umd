@@ -228,15 +228,16 @@ class FixTranslatorNode(unittest.TestCase):
         self.node.destroy_node()
         self.translator.destroy_node()
 
-    def translate(self, in_type, in_topic, msg, out_type, out_topic):
-        # The translator's topics are transient local, so match them.
-        qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    def translate(self, in_type, in_topic, msg, out_type, out_topic,
+                  pub_durability=DurabilityPolicy.VOLATILE):
+        pub_qos = QoSProfile(depth=10, durability=pub_durability)
+        sub_qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         received = []
-        self.node.create_subscription(out_type, out_topic, received.append, qos)
-        pub = self.node.create_publisher(in_type, in_topic, qos)
-        pub.publish(msg)
+        self.node.create_subscription(out_type, out_topic, received.append, sub_qos)
+        pub = self.node.create_publisher(in_type, in_topic, pub_qos)
         deadline = time.monotonic() + 5.0
         while not received and time.monotonic() < deadline:
+            pub.publish(msg)
             self.executor.spin_once(timeout_sec=0.05)
         self.assertTrue(received, f'nothing arrived on {out_topic}')
         return received[0]
@@ -252,3 +253,9 @@ class FixTranslatorNode(unittest.TestCase):
                                 NavSatFix, 'navsat_fix_out')
         self.assertEqual(-98.4936, navsat.longitude)
         self.assertEqual(NavSatStatus.SERVICE_GPS, navsat.status.service)
+
+    def test_accepts_transient_local_publishers_as_well(self):
+        gpsfix = self.translate(
+            NavSatFix, 'navsat_fix_in', make_navsatfix(), GPSFix, 'gps_fix_out',
+            pub_durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.assertEqual(29.4241, gpsfix.latitude)

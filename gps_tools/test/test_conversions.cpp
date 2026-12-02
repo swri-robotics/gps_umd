@@ -302,6 +302,34 @@ TEST(UTMtoLL, ReadsAMissingBandLetterAsSouth)
   EXPECT_NEAR(3.0, lon, kAngleTolerance);
 }
 
+TEST(UTMtoLL, HandlesLowercaseBandsWhitespaceAndNullZone)
+{
+  const Utm north = toUtm(29.4241, -98.4936);
+  const Utm south = toUtm(-33.8688, 151.2093);
+  double lat = 0.0;
+  double lon = 0.0;
+
+  gps_tools::UTMtoLL(south.northing, south.easting, "56h", lat, lon);
+  EXPECT_NEAR(-33.8688, lat, kAngleTolerance);
+  EXPECT_NEAR(151.2093, lon, kAngleTolerance);
+
+  gps_tools::UTMtoLL(north.northing, north.easting, "14r", lat, lon);
+  EXPECT_NEAR(29.4241, lat, kAngleTolerance);
+  EXPECT_NEAR(-98.4936, lon, kAngleTolerance);
+
+  gps_tools::UTMtoLL(north.northing, north.easting, "14 R", lat, lon);
+  EXPECT_NEAR(29.4241, lat, kAngleTolerance);
+  EXPECT_NEAR(-98.4936, lon, kAngleTolerance);
+
+  gps_tools::UTMtoLL(south.northing, south.easting, "56 H", lat, lon);
+  EXPECT_NEAR(-33.8688, lat, kAngleTolerance);
+  EXPECT_NEAR(151.2093, lon, kAngleTolerance);
+
+  gps_tools::UTMtoLL(north.northing, north.easting, nullptr, lat, lon);
+  EXPECT_TRUE(std::isnan(lat));
+  EXPECT_TRUE(std::isnan(lon));
+}
+
 TEST(UTM, GivesNaNForNonFiniteInput)
 {
   double x = 0.0;

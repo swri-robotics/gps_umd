@@ -209,7 +209,7 @@ protected:
     }
 
     if (publish_gpsd_raw_) {
-      gpsd_raw_pub_ = this->template create_publisher<GpsdRawMsg>("gpsd_raw", 1);
+      gpsd_raw_pub_ = this->template create_publisher<GpsdRawMsg>("gpsd_raw", 10);
       RCLCPP_INFO(
         this->get_logger(),
         "Publishing raw GPSd reports on gpsd_raw as %s "
@@ -323,13 +323,13 @@ protected:
    * arrive in one cycle, and the stamp is meant to say when this line was
    * received. Uses the node clock so use_sim_time still applies.
    */
-  void publishJson(const char * message)
+  void publishJson(const char * message, const rclcpp::Time & stamp)
   {
     if (!gpsd_json_pub_ || nullptr == message || '\0' == message[0]) {
       return;
     }
     gps_msgs::msg::GPSDJson msg;
-    msg.header.stamp = this->get_clock()->now();
+    msg.header.stamp = stamp;
     msg.header.frame_id = frame_id_;
     msg.json = message;
     gpsd_json_pub_->publish(msg);
@@ -347,18 +347,20 @@ protected:
       return;
     }
 
-    /* Drains every queued report and acts on the latest, except for the
-     * JSON topic, which publishes per report. See publishJson().
+    /* Drains every queued report. fix and extended_fix act on the latest
+     * state once per cycle, while gpsd_json and gpsd_raw publish per report:
+     * a later TPV/GST/DEVICES report in the same batch clears union bits in
+     * gps_data_.set and overwrites union arms, so publishing gpsd_raw after
+     * the loop would silently drop earlier union reports (RAW, OSC, VERSION,
+     * ERROR).
      *
      * Never waits for a report: the timer is already the poll, and this runs
      * on the executor's thread, so a blocking wait would hold up every other
      * callback the executor serves -- all the other components in a
      * container, for one -- for as long as GPSd stays quiet.
-     *
-     * gps_read() fills gps_data_ in place, so this only tracks whether the
-     * cycle parsed anything at all.
      */
     bool have_report = false;
+    rclcpp::Time last_report_time;
     while (gps_waiting(&gps_data_, 0)) {
       message_[0] = '\0';
       const int status = gps_read(&gps_data_, message_, static_cast<int>(sizeof(message_)));
@@ -372,31 +374,26 @@ protected:
         break;
       }
       have_report = true;
-      publishJson(message_);
+      last_report_time = this->get_clock()->now();
+      publishJson(message_, last_report_time);
+      /* check_fix_by_variance does not gate gpsd_raw: that filter hides GPSd's
+       * stale-fix behaviour from NavSatFix consumers, and applying it here
+       * would make "raw" a filtered topic.
+       */
+      if (gpsd_raw_pub_ && parser_->isOnline(gps_data_)) {
+        RCLCPP_DEBUG(this->get_logger(), "Publishing raw GPSd report...");
+        gpsd_raw_pub_->publish(raw_parser_->parseRaw(gps_data_, last_report_time));
+      }
     }
 
     if (!have_report || !parser_->isOnline(gps_data_)) {
       return;
     }
 
-    rclcpp::Time now = this->get_clock()->now();
+    const rclcpp::Time & now = last_report_time;
 
     RCLCPP_DEBUG(this->get_logger(), "Publishing gps fix...");
     gps_fix_pub_->publish(parser_->parseGpsFix(gps_data_, now));
-
-    /* Carries the same report as the other two topics, and the same header
-     * stamp as extended_fix, so a subscriber can line those two up. fix may be
-     * stamped differently: use_gps_time stamps it with the receiver's time,
-     * which extended_fix carries in GPSFix::time instead.
-     *
-     * check_fix_by_variance does not gate this one: that filter hides GPSd's
-     * stale-fix behaviour from NavSatFix consumers, and applying it here would
-     * make "raw" a filtered topic.
-     */
-    if (gpsd_raw_pub_) {
-      RCLCPP_DEBUG(this->get_logger(), "Publishing raw GPSd report...");
-      gpsd_raw_pub_->publish(raw_parser_->parseRaw(gps_data_, now));
-    }
 
     std::optional<sensor_msgs::msg::NavSatFix> navsat_fix = parser_->parseNavSatFix(gps_data_, now);
     if (navsat_fix.has_value()) {

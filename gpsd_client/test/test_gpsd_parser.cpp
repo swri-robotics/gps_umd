@@ -30,6 +30,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -672,6 +673,56 @@ TEST(GpsdParser, HandlesNonFiniteSkyviewAnglesAndSnr)
   EXPECT_EQ(fix.status.satellite_visible_z[0], 0);
   EXPECT_EQ(fix.status.satellite_visible_azimuth[0], 0);
   EXPECT_EQ(fix.status.satellite_visible_snr[0], 0);
+}
+
+TEST(GpsdParser, NavSatFixStampFallsBackOnOutOfRangeGpsTime)
+{
+  auto context = makeContext();
+  context.use_gps_time = true;
+  auto parser = makeParser(context);
+  const rclcpp::Time fallback(42, 7);
+
+  // Post-2038 (exceeds int32_t sec in builtin_interfaces/Time): must neither
+  // throw from rclcpp::Time nor wrap to a negative year-1902 stamp.
+  gps_data_t post_2038 = makeThreeDFix();
+  post_2038.fix.time.tv_sec = static_cast<time_t>(2177452800LL);
+  post_2038.fix.time.tv_nsec = 0;
+  auto fix = parser->parseNavSatFix(post_2038, fallback);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->header.stamp.sec, 42);
+  EXPECT_EQ(fix->header.stamp.nanosec, 7u);
+
+  // Negative tv_sec with positive tv_nsec must fall back rather than throw.
+  gps_data_t neg_sec = makeThreeDFix();
+  neg_sec.fix.time.tv_sec = -5;
+  neg_sec.fix.time.tv_nsec = 100;
+  fix = parser->parseNavSatFix(neg_sec, fallback);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->header.stamp.sec, 42);
+  EXPECT_EQ(fix->header.stamp.nanosec, 7u);
+
+  // Out-of-range tv_nsec must fall back rather than wrap.
+  gps_data_t bad_nsec = makeThreeDFix();
+  bad_nsec.fix.time.tv_nsec = -1;
+  fix = parser->parseNavSatFix(bad_nsec, fallback);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->header.stamp.sec, 42);
+  EXPECT_EQ(fix->header.stamp.nanosec, 7u);
+
+  bad_nsec.fix.time.tv_nsec = 1000000000L;
+  fix = parser->parseNavSatFix(bad_nsec, fallback);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->header.stamp.sec, 42);
+  EXPECT_EQ(fix->header.stamp.nanosec, 7u);
+
+  // Exact INT32_MAX remains valid.
+  gps_data_t max_valid = makeThreeDFix();
+  max_valid.fix.time.tv_sec = std::numeric_limits<int32_t>::max();
+  max_valid.fix.time.tv_nsec = 999999999L;
+  fix = parser->parseNavSatFix(max_valid, fallback);
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_EQ(fix->header.stamp.sec, std::numeric_limits<int32_t>::max());
+  EXPECT_EQ(fix->header.stamp.nanosec, 999999999u);
 }
 
 int main(int argc, char ** argv)

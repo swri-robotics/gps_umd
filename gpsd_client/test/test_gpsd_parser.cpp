@@ -632,6 +632,48 @@ TEST(GpsdParser, NavSatFixStampFallsBackWithoutGpsTime)
   EXPECT_EQ(fix->header.stamp.nanosec, 7u);
 }
 
+TEST(GpsdParser, ClampsInvalidSatelliteCounts)
+{
+  auto parser = makeParser();
+
+  // Negative counts must neither throw from reserve() nor wrap uint16_t.
+  gps_data_t negative = makeThreeDFix();
+  negative.satellites_visible = -1;
+  negative.satellites_used = -1;
+  gps_msgs::msg::GPSFix fix_neg = parser->parseGpsFix(negative, rclcpp::Time(42, 0));
+  EXPECT_EQ(fix_neg.status.satellites_visible, 0);
+  EXPECT_EQ(fix_neg.status.satellites_used, 0);
+  EXPECT_TRUE(fix_neg.status.satellite_visible_prn.empty());
+  EXPECT_TRUE(fix_neg.status.satellite_used_prn.empty());
+  EXPECT_TRUE(parser->parseNavSatFix(negative, rclcpp::Time(42, 0)).has_value());
+
+  // Counts beyond MAXCHANNELS must be clamped rather than reading past skyview[].
+  gps_data_t overflow = makeThreeDFix();
+  overflow.satellites_visible = MAXCHANNELS + 500;
+  overflow.satellites_used = MAXCHANNELS + 500;
+  gps_msgs::msg::GPSFix fix_over = parser->parseGpsFix(overflow, rclcpp::Time(42, 0));
+  EXPECT_EQ(fix_over.status.satellites_visible, MAXCHANNELS);
+  EXPECT_EQ(fix_over.status.satellites_used, MAXCHANNELS);
+  EXPECT_EQ(fix_over.status.satellite_visible_prn.size(), static_cast<std::size_t>(MAXCHANNELS));
+  EXPECT_TRUE(parser->parseNavSatFix(overflow, rclcpp::Time(42, 0)).has_value());
+}
+
+TEST(GpsdParser, HandlesNonFiniteSkyviewAnglesAndSnr)
+{
+  // GPSd uses NaN for unknown satellite elevation and azimuth.
+  auto parser = makeParser();
+  gps_data_t data = makeThreeDFix();
+  data.skyview[0].elevation = std::nan("");
+  data.skyview[0].azimuth = std::nan("");
+  data.skyview[0].ss = std::nan("");
+
+  gps_msgs::msg::GPSFix fix = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  ASSERT_EQ(fix.status.satellite_visible_z.size(), 3u);
+  EXPECT_EQ(fix.status.satellite_visible_z[0], 0);
+  EXPECT_EQ(fix.status.satellite_visible_azimuth[0], 0);
+  EXPECT_EQ(fix.status.satellite_visible_snr[0], 0);
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

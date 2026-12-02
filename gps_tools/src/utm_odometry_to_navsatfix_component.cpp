@@ -67,7 +67,10 @@ public:
     const rclcpp::ParameterValue zone =
       declare_parameter("zone", rclcpp::ParameterValue(), zone_descriptor);
     if (zone.get_type() == rclcpp::ParameterType::PARAMETER_STRING) {
-      zone_ = zone.get<std::string>();
+      const std::string value = zone.get<std::string>();
+      if (!value.empty()) {
+        zone_ = value;
+      }
     } else if (zone.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER) {
       zone_ = std::to_string(zone.get<int64_t>());
     } else if (zone.get_type() != rclcpp::ParameterType::PARAMETER_NOT_SET) {
@@ -98,6 +101,11 @@ public:
         northing = odom->pose.pose.position.y;
         easting = odom->pose.pose.position.x;
 
+        if (!std::isfinite(northing) || !std::isfinite(easting)) {
+          RCLCPP_DEBUG(this->get_logger(), "No position in the odometry.");
+          return;
+        }
+
         if (zone_) {
           // utm zone was supplied as a ROS parameter
           zone = zone_.value();
@@ -110,6 +118,17 @@ public:
             return;
           }
           zone = odom->header.frame_id.substr(pos + 5, 3);
+          const std::size_t slash = zone.find('/');
+          if (slash != std::string::npos) {
+            zone.erase(slash);
+          }
+          if (zone.empty()) {
+            RCLCPP_WARN(this->get_logger(), "UTM zone empty in frame_id");
+            return;
+          }
+          if (std::isdigit(static_cast<unsigned char>(zone.back()))) {
+            zone.push_back('N');
+          }
           fix.header.frame_id = odom->header.frame_id.substr(0, pos);
         }
 

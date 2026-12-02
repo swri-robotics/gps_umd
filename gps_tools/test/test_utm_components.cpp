@@ -558,6 +558,43 @@ TEST(UtmOdometryToNavSatFix, KeepsTheHorizontalVariancesWithAnUnknownVerticalOne
   EXPECT_TRUE(std::isnan(fix->position_covariance[8]));
 }
 
+TEST(UtmOdometryToNavSatFix, EmptyZoneParameterFallsBackToFrameId)
+{
+  auto harness = toNavSatFix({rclcpp::Parameter("zone", std::string(""))});
+  auto fix = harness->send(makeOdometry("gps/utm_14R"));
+  ASSERT_TRUE(fix.has_value());
+
+  EXPECT_NEAR(kLat, fix->latitude, 1e-8);
+  EXPECT_NEAR(kLon, fix->longitude, 1e-8);
+  EXPECT_EQ("gps", fix->header.frame_id);
+}
+
+TEST(UtmOdometryToNavSatFix, BareZoneInFrameIdUsesNorthernHemisphere)
+{
+  auto harness = toNavSatFix();
+  auto fix = harness->send(makeOdometry("gps/utm_14"));
+  ASSERT_TRUE(fix.has_value());
+
+  EXPECT_NEAR(kLat, fix->latitude, 1e-8);
+  EXPECT_NEAR(kLon, fix->longitude, 1e-8);
+  EXPECT_EQ("gps", fix->header.frame_id);
+}
+
+TEST(UtmOdometryToNavSatFix, DropsOdometryWithoutAPosition)
+{
+  auto harness = toNavSatFix();
+
+  Odometry bad_x = makeOdometry("gps/utm_14R");
+  bad_x.pose.pose.position.x = NAN;
+  EXPECT_FALSE(harness->send(bad_x, 500ms).has_value());
+
+  Odometry bad_y = makeOdometry("gps/utm_14R");
+  bad_y.pose.pose.position.y = INFINITY;
+  EXPECT_FALSE(harness->send(bad_y, 500ms).has_value());
+
+  EXPECT_TRUE(harness->send(makeOdometry("gps/utm_14R")).has_value());
+}
+
 TEST(UtmOdometryToNavSatFix, DropsOdometryWithoutAZoneOrAStamp)
 {
   auto harness = toNavSatFix();

@@ -34,10 +34,15 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
+#include <string>
 
 #include <gps_msgs/msg/gps_status.hpp>
-#include <rclcpp/logging.hpp>
+#include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/nav_sat_status.hpp>
+
+#include <gpsd_client/gps.hpp>
+#include <gpsd_client/gpsd_parser.hpp>
 
 namespace gpsd_client
 {

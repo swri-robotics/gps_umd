@@ -30,9 +30,13 @@
 #define GPSD_CLIENT__PARSERS__GPSD_PARSER_BASE_HPP_
 
 #include <cstdint>
-#include <optional>
+#include <optional>  // IWYU pragma: keep
 #include <utility>
 
+#include <gps_msgs/msg/gps_fix.hpp>
+#include <sensor_msgs/msg/nav_sat_fix.hpp>
+
+#include <gpsd_client/gps.hpp>
 #include <gpsd_client/gpsd_parser.hpp>
 
 namespace gpsd_client

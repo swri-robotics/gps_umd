@@ -32,7 +32,9 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>

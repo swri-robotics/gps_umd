@@ -1,0 +1,44 @@
+# include-what-you-use mappings for gps_umd, used by tools/iwyu_check.py.  That script also
+# generates mappings for ROS 2 interface headers, rclcpp, rclcpp_lifecycle and gtest from the
+# headers installed on the machine; the mappings here take precedence over those.
+[
+  # C++ spellings of the C headers, as cpplint asks for.  (IWYU already maps <stddef.h> and
+  # <stdint.h> as public headers, so this is done per symbol.)
+  { symbol: ["size_t", "private", "<cstddef>", "public"] },
+  { symbol: ["ptrdiff_t", "private", "<cstddef>", "public"] },
+  { symbol: ["int8_t", "private", "<cstdint>", "public"] },
+  { symbol: ["int16_t", "private", "<cstdint>", "public"] },
+  { symbol: ["int32_t", "private", "<cstdint>", "public"] },
+  { symbol: ["int64_t", "private", "<cstdint>", "public"] },
+  { symbol: ["uint8_t", "private", "<cstdint>", "public"] },
+  { symbol: ["uint16_t", "private", "<cstdint>", "public"] },
+  { symbol: ["uint32_t", "private", "<cstdint>", "public"] },
+  { symbol: ["uint64_t", "private", "<cstdint>", "public"] },
+
+  # Clang 19's <float.h> defines NAN and INFINITY for C23; C++ code gets them from <cmath>.
+  { symbol: ["NAN", "private", "<cmath>", "public"] },
+  { symbol: ["INFINITY", "private", "<cmath>", "public"] },
+
+  # libstdc++ 15 declares these in several headers; IWYU 0.23 sometimes picks the wrong one.
+  { symbol: ["std::pair", "private", "<utility>", "public"] },
+  { symbol: ["std::vector", "private", "<vector>", "public"] },
+  { symbol: ["std::tuple", "private", "<tuple>", "public"] },
+
+  # libstdc++ 11 (Humble) keeps std::abs in a private header.
+  { include: ["<bits/std_abs.h>", "private", "<cmath>", "public"] },
+
+  # C++20 (Lyrical) rewrites `time_point < time_point` through `<=>`, pulling
+  # std::strong_ordering / std::operator< from <compare>; gps_umd targets C++17.
+  { symbol: ["std::strong_ordering", "private", "<chrono>", "public"] },
+  { symbol: ["std::operator<", "private", "<chrono>", "public"] },
+
+  # gpsd_client/gps.hpp is the only place allowed to include <gps.h>, enforced by
+  # test_gps_h_includes.py, because gps.h's STATUS_* macros collide with ROS message constants.
+  { include: ["<gps.h>", "private", "<gpsd_client/gps.hpp>", "public"] },
+  { include: ["\"gps.h\"", "private", "<gpsd_client/gps.hpp>", "public"] },
+
+  # Version-specific GPSDRaw* messages are selected at compile time through
+  # gpsd_client/gpsd_raw_message.hpp (as GpsdRawMsg); callers must never hardcode
+  # a specific GPSd API version's message header.
+  { include: ["@[\"<]gps_msgs/msg/(detail/)?gpsd_raw[0-9]+v[0-9]+(__[a-z_]+)?\\.hpp[\">]", "private", "<gpsd_client/gpsd_raw_message.hpp>", "public"] },
+]

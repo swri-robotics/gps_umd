@@ -34,11 +34,17 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string>
 
+#include <rclcpp/rclcpp.hpp>
+
+#include <gpsd_client/gps.hpp>
+#include <gpsd_client/gpsd_parser.hpp>
 #include <gpsd_client/gpsd_parser_factory.hpp>
+#include <gpsd_client/gpsd_raw_message.hpp>
 #include <gpsd_client/gpsd_raw_parser.hpp>
 
 #include "gpsd_json_fixture.hpp"

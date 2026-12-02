@@ -44,9 +44,13 @@
 /// as they come after a gpsd_client header. This file names no generated
 /// message header, so it keeps working as the selected version changes.
 
-#include <gps.h>
+#include <gps.h>  // IWYU pragma: keep
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
+
+#include <gpsd_client/gps.hpp>
 #include <gpsd_client/gpsd_raw_message.hpp>
 
 #include <gps_msgs/msg/gps_status.hpp>

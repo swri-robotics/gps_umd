@@ -136,7 +136,7 @@ public:
           fix.header.frame_id = frame_id_;
         }
 
-        RCLCPP_INFO(this->get_logger(), "zone: %s", zone.c_str());
+        RCLCPP_DEBUG(this->get_logger(), "zone: %s", zone.c_str());
 
         fix.header.stamp = odom->header.stamp;
 

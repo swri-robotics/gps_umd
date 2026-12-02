@@ -53,6 +53,10 @@ namespace gpsd_client
 /// whole number of milliseconds.
 constexpr int kMaxPublishRate = 1000;
 
+/// Largest reconnect_interval accepted, in seconds, kept well below
+/// steady_clock::duration::max() so duration_cast cannot overflow int64_t.
+constexpr double kMaxReconnectInterval = 1e9;
+
 /// The publish_rate the node runs at when @p requested is asked for: at least
 /// 1 Hz and at most kMaxPublishRate.
 inline int clampPublishRate(int requested)
@@ -152,6 +156,20 @@ protected:
         this->get_logger(), "Invalid uncertainty_to_sigma %f; using %.2f",
         uncertainty_to_sigma_, kDefaultUncertaintyToSigma);
       uncertainty_to_sigma_ = kDefaultUncertaintyToSigma;
+    }
+
+    if (!std::isfinite(reconnect_interval_)) {
+      RCLCPP_WARN(
+        this->get_logger(),
+        "Invalid non-finite reconnect_interval %f; disabling reconnecting",
+        reconnect_interval_);
+      reconnect_interval_ = 0.0;
+    } else if (reconnect_interval_ > kMaxReconnectInterval) {
+      RCLCPP_WARN(
+        this->get_logger(),
+        "reconnect_interval %.1f exceeds maximum; clamping to %.1f s",
+        reconnect_interval_, kMaxReconnectInterval);
+      reconnect_interval_ = kMaxReconnectInterval;
     }
 
     if (legacy_fix_semantics_) {
@@ -411,7 +429,7 @@ protected:
 private:
   bool reconnecting() const
   {
-    return reconnect_interval_ > 0.0;
+    return std::isfinite(reconnect_interval_) && reconnect_interval_ > 0.0;
   }
 
   void startPolling()

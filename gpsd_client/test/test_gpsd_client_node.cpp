@@ -41,6 +41,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -884,6 +885,24 @@ TEST_F(ClientNode, NegativeReconnectIntervalDoesNotReconnect)
   waitForDiscovery();
   fake_.disconnect();
   EXPECT_FALSE(fake_.acceptClient(2500ms)) << "the node reconnected anyway";
+}
+
+TEST_F(ClientNode, NonFiniteOrOverflowingReconnectIntervalDoesNotTightLoop)
+{
+  // +inf and huge values would overflow steady_clock::duration (int64_t ns)
+  // and wrap next_retry_ into the past if not validated.
+  start({rclcpp::Parameter("reconnect_interval", std::numeric_limits<double>::infinity())});
+  waitForDiscovery();
+  fake_.disconnect();
+  EXPECT_FALSE(fake_.acceptClient(1500ms)) << "the node reconnected on +inf interval";
+}
+
+TEST_F(ClientNode, HugeFiniteReconnectIntervalIsClampedWithoutOverflow)
+{
+  start({rclcpp::Parameter("reconnect_interval", 1e20)});
+  waitForDiscovery();
+  fake_.disconnect();
+  EXPECT_FALSE(fake_.acceptClient(1500ms)) << "the node wrapped next_retry_ and reconnected";
 }
 
 TEST_F(ClientNode, ConnectsToTheHostItIsGiven)

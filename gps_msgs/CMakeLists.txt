@@ -63,11 +63,14 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 
   # ament_lint_auto only sees this package's directory, and tools/ belongs to
-  # no package, so lint the generator here along with its tests.
+  # no package, so lint the generator here along with its tests when built
+  # inside the monorepo. Standalone/bloom-released builds have no ../tools.
   set(TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
-  ament_copyright(TESTNAME copyright_tools "${TOOLS_DIR}")
-  ament_flake8(TESTNAME flake8_tools "${TOOLS_DIR}")
-  ament_pep257(TESTNAME pep257_tools "${TOOLS_DIR}")
+  if(EXISTS "${TOOLS_DIR}")
+    ament_copyright(TESTNAME copyright_tools "${TOOLS_DIR}")
+    ament_flake8(TESTNAME flake8_tools "${TOOLS_DIR}")
+    ament_pep257(TESTNAME pep257_tools "${TOOLS_DIR}")
+  endif()
 
   find_package(ament_cmake_pytest REQUIRED)
 
@@ -82,15 +85,17 @@ if(BUILD_TESTING)
   #
   # tools/test_against_gpsd.sh maintains one at <workspace>/.gpsd_versions/gpsd,
   # which is the default.
-  set(GENERATOR_TESTS
-    test_generate_raw_msgs.py      # generator internals, synthetic fragments
-    test_generated_messages.py     # generated output vs. the real gps.h
-  )
-  foreach(test_file ${GENERATOR_TESTS})
-    ament_add_pytest_test(${test_file}
-      "${CMAKE_CURRENT_SOURCE_DIR}/../tools/${test_file}"
-      TIMEOUT 600)
-  endforeach()
+  if(EXISTS "${TOOLS_DIR}")
+    set(GENERATOR_TESTS
+      test_generate_raw_msgs.py      # generator internals, synthetic fragments
+      test_generated_messages.py     # generated output vs. the real gps.h
+    )
+    foreach(test_file ${GENERATOR_TESTS})
+      ament_add_pytest_test(${test_file}
+        "${TOOLS_DIR}/${test_file}"
+        TIMEOUT 600)
+    endforeach()
+  endif()
 
   # Recorded bags depend on GPSFix and GPSStatus keeping their fields.
   ament_add_pytest_test(test_message_fields test/test_message_fields.py)

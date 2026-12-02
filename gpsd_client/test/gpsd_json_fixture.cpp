@@ -126,6 +126,7 @@ std::string tpvJson(const Tpv & tpv)
   appendReal(out, "speed", tpv.speed);
   appendReal(out, "climb", tpv.climb);
   appendReal(out, "eph", tpv.eph);
+  appendReal(out, "sep", tpv.sep);
   appendReal(out, "epv", tpv.epv);
   appendReal(out, "ept", tpv.ept);
   appendReal(out, "epx", tpv.epx);
@@ -218,6 +219,7 @@ gps_data_t makeThreeDFixFromJson()
   tpv.epc = 1.25;
   tpv.ept = 0.005;
   tpv.eph = 4.5;
+  tpv.sep = 5.5;
 
   Dop dop;
   dop.pdop = 1.1;

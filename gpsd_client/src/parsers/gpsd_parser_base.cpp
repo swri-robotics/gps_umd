@@ -262,7 +262,12 @@ gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
       fix.position_covariance_type = gps_msgs::msg::GPSFix::COVARIANCE_TYPE_UNKNOWN;
     }
 
-    fix.err = data.fix.eph;
+    if (context_.legacy_fix_semantics) {
+      fix.err = data.fix.eph;
+    } else {
+      fix.err = data.fix.sep;
+      fix.err_horz = data.fix.eph;
+    }
     fix.err_vert = data.fix.epv;
     fix.err_track = data.fix.epd;
     fix.err_speed = data.fix.eps;
@@ -279,11 +284,11 @@ gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
      * lists above are still valid. pitch, roll and dip are never filled, fix
      * or no fix, and the covariance stays zero-filled and UNKNOWN.
      */
-    const std::array<double *, 18> measurements = {
+    const std::array<double *, 19> measurements = {
       &fix.time, &fix.latitude, &fix.longitude, &fix.altitude,
       &fix.track, &fix.speed, &fix.climb,
       &fix.pdop, &fix.hdop, &fix.vdop, &fix.tdop, &fix.gdop,
-      &fix.err, &fix.err_vert, &fix.err_track, &fix.err_speed, &fix.err_climb,
+      &fix.err, &fix.err_horz, &fix.err_vert, &fix.err_track, &fix.err_speed, &fix.err_climb,
       &fix.err_time};
     for (double * field : measurements) {
       *field = std::numeric_limits<double>::quiet_NaN();

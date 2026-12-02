@@ -708,6 +708,7 @@ class Field:
     path: Tuple[str, ...] = ()    # C member names, outermost first
     gate: str = ''                # set-mask bit guarding a union arm's data
     group: str = ''               # parallel-array group this leaf belongs to
+    array_depth: int = 0          # path hop count down to the parallel array
 
 
 class Model:
@@ -718,8 +719,14 @@ class Model:
         self.src = src
         self.messages: Dict[str, List[Field]] = {}
         self.order: List[str] = []
-        self.mapped: Dict[str, List[str]] = {}   # struct -> mapped member names
         self.skipped: Dict[str, List[str]] = {}  # struct -> excluded members
+        self._struct_typedefs: Optional[Dict[str, str]] = None
+
+    def struct_typedefs(self) -> Dict[str, str]:
+        """Return {typedef name: struct tag} for `typedef struct <tag> <name>;`."""
+        if self._struct_typedefs is None:
+            self._struct_typedefs = struct_typedefs(self.src)
+        return self._struct_typedefs
 
     def message(self, name: str) -> List[Field]:
         if name not in self.messages:
@@ -740,7 +747,7 @@ def build_model(pair: Tuple[int, int], src: str, scope_members: Sequence[str]) -
                         comment='', kind='header'))
 
     members = split_members(resolve_conditionals(body))
-    mapped, skipped = [], []
+    skipped = []
     for member in members:
         if member.name in EXCLUDED_MEMBERS:
             skipped.append(member.name)
@@ -758,8 +765,6 @@ def build_model(pair: Tuple[int, int], src: str, scope_members: Sequence[str]) -
                     f.ros_type += '[]'
                 f.array = True
                 f.union_arm = True
-        mapped.append(member.name)
-    model.mapped['gps_data_t'] = mapped
     model.skipped['gps_data_t'] = skipped
 
     # The standalone roots. Generated even though they are no longer fields of
@@ -863,7 +868,7 @@ def add_field(model: Model, fields: List[Field], member: Member, parent: str) ->
         # (subframe_t::orbit and ::orbit1 are declared as bare orbit_t).
         # Checked after SCALAR_TYPES so scalar typedefs such as watch_t and
         # isgps30bits_t keep their integer mapping.
-        tag = struct_typedefs(model.src).get(ctype)
+        tag = model.struct_typedefs().get(ctype)
         if tag is not None:
             sub_body = find_struct_body(model.src, tag)
             if sub_body is None:
@@ -935,7 +940,7 @@ def flatten_model(model: Model) -> None:
         return ros_type[:-2] if ros_type.endswith('[]') else ros_type
 
     def walk(message_name: str, prefix: str, path: Tuple[str, ...],
-             group: str, gate: str) -> None:
+             group: str, array_depth: int, gate: str) -> None:
         for f in model.messages[message_name]:
             if f.kind == 'header':
                 if not prefix:
@@ -945,21 +950,27 @@ def flatten_model(model: Model) -> None:
             hop = path + (f.c_expr,) if f.c_expr else path
             child = base(f.ros_type)
             # A real array (not a union arm) opens a new parallel-array group.
-            inner = name if (f.array and not f.union_arm) else group
+            if f.array and not f.union_arm:
+                inner = name
+                inner_depth = len(hop)
+            else:
+                inner = group
+                inner_depth = array_depth
             # A union arm's data is only readable when the mask names it;
             # reading any other arm is a read of an inactive union member.
             gated = gate or (REPORT_UNION_BITS.get(f.c_expr, '')
                              if f.union_arm else '')
             if child in model.messages:
-                walk(child, name + '_', hop, inner, gated)
+                walk(child, name + '_', hop, inner, inner_depth, gated)
             else:
                 flat.append(Field(
                     ros_type=child + ('[]' if inner else ''),
                     name=name, comment=f.comment, kind=f.kind,
                     c_expr='.'.join(hop), array=bool(inner),
-                    union_arm=False, path=hop, gate=gated, group=inner))
+                    union_arm=False, path=hop, gate=gated, group=inner,
+                    array_depth=inner_depth))
 
-    walk(root, '', (), '', '')
+    walk(root, '', (), '', 0, '')
     model.messages = {root: flat}
     model.order = [root]
 
@@ -976,7 +987,7 @@ def emit_struct(model: Model, message_name: str, members: List[Member],
     undefined behaviour, not merely a wasted copy.
     """
     fields = model.message(message_name)
-    mapped, skipped = [], []
+    skipped = []
     for member in members:
         if member.name in EXCLUDED_MEMBERS:
             skipped.append(member.name)
@@ -992,7 +1003,6 @@ def emit_struct(model: Model, message_name: str, members: List[Member],
                     f.ros_type += '[]'
                 f.array = True
                 f.union_arm = True
-    model.mapped[parent] = mapped
     if skipped:
         model.skipped[parent] = skipped
 
@@ -1026,23 +1036,13 @@ string json
 # The `set` mask constants
 # --------------------------------------------------------------------------
 
-_STRUCT_TYPEDEFS: Dict[int, Dict[str, str]] = {}
-
 
 def struct_typedefs(src: str) -> Dict[str, str]:
-    """
-    {typedef name: struct tag} for `typedef struct <tag> <name>;` forms.
-
-    Cached per source text; the lookup is only consulted for types that are
-    not already scalars, so it never shadows watch_t or isgps30bits_t.
-    """
-    key = id(src)
-    if key not in _STRUCT_TYPEDEFS:
-        _STRUCT_TYPEDEFS[key] = {
-            name: tag for tag, name in
-            re.findall(r'typedef\s+struct\s+(\w+)\s+(\w+)\s*;', src)
-        }
-    return _STRUCT_TYPEDEFS[key]
+    """Return {typedef name: struct tag} for `typedef struct <tag> <name>;`."""
+    return {
+        name: tag for tag, name in
+        re.findall(r'typedef\s+struct\s+(\w+)\s+(\w+)\s*;', src)
+    }
 
 
 # gps.h macros that name legal *values* for a published field, rather than
@@ -1496,7 +1496,8 @@ def leaf_assign(f: Field, expr: str, target: str) -> List[str]:
 
 
 def emit_path_tree(fields: List[Field], depth: int, in_expr: str,
-                   tname: str, indent: str) -> List[str]:
+                   tname: str, indent: str,
+                   target_suffix: str = '') -> List[str]:
     """Nested `if constexpr` blocks mirroring the C member paths."""
     out: List[str] = []
     buckets: Dict[str, List[Field]] = {}
@@ -1518,12 +1519,13 @@ def emit_path_tree(fields: List[Field], depth: int, in_expr: str,
             body_indent += '  '
 
         for f in leaves:
-            for line in leaf_assign(f, expr, f'out.{f.name}'):
+            for line in leaf_assign(f, expr, f'out.{f.name}{target_suffix}'):
                 out += fit(body_indent, line)
         if deeper:
             alias = 'T_' + '_'.join(deeper[0].path[:depth + 1])
             out += fit(body_indent, f'using {alias} = std::decay_t<decltype({expr})>;')
-            out += emit_path_tree(deeper, depth + 1, expr, alias, body_indent)
+            out += emit_path_tree(deeper, depth + 1, expr, alias, body_indent,
+                                  target_suffix=target_suffix)
 
         if gate and all(f.gate == gate for f in group):
             out.append(f'{indent}  }}')
@@ -1546,7 +1548,7 @@ def emit_group_fill(model: Model, message_name: str, group: str) -> List[str]:
     """
     fields = [f for f in model.messages[message_name] if f.group == group]
     # The C path down to the array, and the member path below each element.
-    array_depth = len(group.split('_'))
+    array_depth = fields[0].array_depth
     lead = fields[0].path[:array_depth]
     out = [
         f"/// Fill the {group}_* arrays from in.{'.'.join(lead)}, taking the",
@@ -1572,7 +1574,7 @@ def emit_group_fill(model: Model, message_name: str, group: str) -> List[str]:
         tname = 'T_' + '_'.join(lead[:i + 1])
         # The alias exists only to name the type the next level's
         # has_<member> guard asks about, so the innermost level needs none:
-        # below it the loop types each element with its own T_elem_<field>.
+        # below it the loop types each element with T_elem.
         # Emitting one there compiles, but trips -Wunused-local-typedefs.
         if i + 1 < len(lead):
             out += fit(body, f'using {tname} = std::decay_t<decltype({expr})>;')
@@ -1584,14 +1586,9 @@ def emit_group_fill(model: Model, message_name: str, group: str) -> List[str]:
         out.append(f'{body}out.{f.name}.resize(count);')
     out.append(f'{body}for (std::size_t i = 0; i < count; ++i) {{')
     out.append(f'{body}  const std::size_t src = idx[i];')
-    for f in fields:
-        elem = f'{expr}[src]' + ''.join(f'.{p}' for p in f.path[array_depth:])
-        inner = 'T_elem_' + f.name
-        out += fit(body + '  ', f'using {inner} = std::decay_t<decltype({expr}[src])>;')
-        out += fit(body + '  ', f'if constexpr (has_{f.path[array_depth]}<{inner}>::value) {{')
-        for line in leaf_assign(f, elem, f'out.{f.name}[i]'):
-            out += fit(body + '    ', line)
-        out.append(f'{body}  }}')
+    out += fit(body + '  ', f'using T_elem = std::decay_t<decltype({expr}[src])>;')
+    out += emit_path_tree(fields, array_depth, f'{expr}[src]', 'T_elem', body + '  ',
+                          target_suffix='[i]')
     out.append(f'{body}}}')
     # Close the gate, then each guard, innermost first.
     for _ in range(len(lead) + (1 if gate else 0)):

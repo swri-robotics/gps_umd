@@ -1163,44 +1163,35 @@ inline void fill_skyview(
     out.skyview_health.resize(count);
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t src = idx[i];
-      using T_elem_skyview_ss = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_ss<T_elem_skyview_ss>::value) {
+      using T_elem = std::decay_t<decltype(in.skyview[src])>;
+      if constexpr (has_ss<T_elem>::value) {
         out.skyview_ss[i] = in.skyview[src].ss;
       }
-      using T_elem_skyview_used = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_used<T_elem_skyview_used>::value) {
+      if constexpr (has_used<T_elem>::value) {
         out.skyview_used[i] = in.skyview[src].used;
       }
-      using T_elem_skyview_prn = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_PRN<T_elem_skyview_prn>::value) {
+      if constexpr (has_PRN<T_elem>::value) {
         out.skyview_prn[i] = in.skyview[src].PRN;
       }
-      using T_elem_skyview_elevation = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_elevation<T_elem_skyview_elevation>::value) {
+      if constexpr (has_elevation<T_elem>::value) {
         out.skyview_elevation[i] = in.skyview[src].elevation;
       }
-      using T_elem_skyview_azimuth = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_azimuth<T_elem_skyview_azimuth>::value) {
+      if constexpr (has_azimuth<T_elem>::value) {
         out.skyview_azimuth[i] = in.skyview[src].azimuth;
       }
-      using T_elem_skyview_gnssid = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_gnssid<T_elem_skyview_gnssid>::value) {
+      if constexpr (has_gnssid<T_elem>::value) {
         out.skyview_gnssid[i] = in.skyview[src].gnssid;
       }
-      using T_elem_skyview_svid = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_svid<T_elem_skyview_svid>::value) {
+      if constexpr (has_svid<T_elem>::value) {
         out.skyview_svid[i] = in.skyview[src].svid;
       }
-      using T_elem_skyview_sigid = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_sigid<T_elem_skyview_sigid>::value) {
+      if constexpr (has_sigid<T_elem>::value) {
         out.skyview_sigid[i] = in.skyview[src].sigid;
       }
-      using T_elem_skyview_freqid = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_freqid<T_elem_skyview_freqid>::value) {
+      if constexpr (has_freqid<T_elem>::value) {
         out.skyview_freqid[i] = in.skyview[src].freqid;
       }
-      using T_elem_skyview_health = std::decay_t<decltype(in.skyview[src])>;
-      if constexpr (has_health<T_elem_skyview_health>::value) {
+      if constexpr (has_health<T_elem>::value) {
         out.skyview_health[i] = in.skyview[src].health;
       }
     }
@@ -1237,74 +1228,62 @@ inline void fill_devices_list(
       out.devices_list_driver_mode.resize(count);
       for (std::size_t i = 0; i < count; ++i) {
         const std::size_t src = idx[i];
-        using T_elem_devices_list_path = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_path<T_elem_devices_list_path>::value) {
+        using T_elem = std::decay_t<decltype(in.devices.list[src])>;
+        if constexpr (has_path<T_elem>::value) {
           out.devices_list_path[i].assign(
             in.devices.list[src].path,
             strnlen(in.devices.list[src].path, sizeof(in.devices.list[src].path)));
         }
-        using T_elem_devices_list_flags = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_flags<T_elem_devices_list_flags>::value) {
+        if constexpr (has_flags<T_elem>::value) {
           out.devices_list_flags[i] = in.devices.list[src].flags;
         }
-        using T_elem_devices_list_driver = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_driver<T_elem_devices_list_driver>::value) {
+        if constexpr (has_driver<T_elem>::value) {
           out.devices_list_driver[i].assign(
             in.devices.list[src].driver,
             strnlen(in.devices.list[src].driver, sizeof(in.devices.list[src].driver)));
         }
-        using T_elem_devices_list_subtype = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_subtype<T_elem_devices_list_subtype>::value) {
+        if constexpr (has_subtype<T_elem>::value) {
           out.devices_list_subtype[i].assign(
             in.devices.list[src].subtype,
             strnlen(in.devices.list[src].subtype, sizeof(in.devices.list[src].subtype)));
         }
-        using T_elem_devices_list_subtype1 = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_subtype1<T_elem_devices_list_subtype1>::value) {
+        if constexpr (has_subtype1<T_elem>::value) {
           out.devices_list_subtype1[i].assign(
             in.devices.list[src].subtype1,
             strnlen(in.devices.list[src].subtype1, sizeof(in.devices.list[src].subtype1)));
         }
-        using T_elem_devices_list_hexdata = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_hexdata<T_elem_devices_list_hexdata>::value) {
+        if constexpr (has_hexdata<T_elem>::value) {
           out.devices_list_hexdata[i].assign(
             in.devices.list[src].hexdata,
             strnlen(in.devices.list[src].hexdata, sizeof(in.devices.list[src].hexdata)));
         }
-        using T_elem_devices_list_activated = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_activated<T_elem_devices_list_activated>::value) {
+        if constexpr (has_activated<T_elem>::value) {
           out.devices_list_activated[i].sec =
             static_cast<int32_t>(in.devices.list[src].activated.tv_sec);
           out.devices_list_activated[i].nanosec =
             static_cast<uint32_t>(in.devices.list[src].activated.tv_nsec);
         }
-        using T_elem_devices_list_baudrate = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_baudrate<T_elem_devices_list_baudrate>::value) {
+        if constexpr (has_baudrate<T_elem>::value) {
           out.devices_list_baudrate[i] = in.devices.list[src].baudrate;
         }
-        using T_elem_devices_list_stopbits = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_stopbits<T_elem_devices_list_stopbits>::value) {
+        if constexpr (has_stopbits<T_elem>::value) {
           out.devices_list_stopbits[i] = in.devices.list[src].stopbits;
         }
-        using T_elem_devices_list_parity = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_parity<T_elem_devices_list_parity>::value) {
+        if constexpr (has_parity<T_elem>::value) {
           out.devices_list_parity[i] = in.devices.list[src].parity;
         }
-        using T_elem_devices_list_cycle = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_cycle<T_elem_devices_list_cycle>::value) {
+        if constexpr (has_cycle<T_elem>::value) {
           out.devices_list_cycle[i].sec = static_cast<int32_t>(in.devices.list[src].cycle.tv_sec);
           out.devices_list_cycle[i].nanosec =
             static_cast<uint32_t>(in.devices.list[src].cycle.tv_nsec);
         }
-        using T_elem_devices_list_mincycle = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_mincycle<T_elem_devices_list_mincycle>::value) {
+        if constexpr (has_mincycle<T_elem>::value) {
           out.devices_list_mincycle[i].sec =
             static_cast<int32_t>(in.devices.list[src].mincycle.tv_sec);
           out.devices_list_mincycle[i].nanosec =
             static_cast<uint32_t>(in.devices.list[src].mincycle.tv_nsec);
         }
-        using T_elem_devices_list_driver_mode = std::decay_t<decltype(in.devices.list[src])>;
-        if constexpr (has_driver_mode<T_elem_devices_list_driver_mode>::value) {
+        if constexpr (has_driver_mode<T_elem>::value) {
           out.devices_list_driver_mode[i] = in.devices.list[src].driver_mode;
         }
       }
@@ -1346,70 +1325,55 @@ inline void fill_raw_meas(
         out.raw_meas_satstat.resize(count);
         for (std::size_t i = 0; i < count; ++i) {
           const std::size_t src = idx[i];
-          using T_elem_raw_meas_gnssid = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_gnssid<T_elem_raw_meas_gnssid>::value) {
+          using T_elem = std::decay_t<decltype(in.raw.meas[src])>;
+          if constexpr (has_gnssid<T_elem>::value) {
             out.raw_meas_gnssid[i] = in.raw.meas[src].gnssid;
           }
-          using T_elem_raw_meas_svid = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_svid<T_elem_raw_meas_svid>::value) {
+          if constexpr (has_svid<T_elem>::value) {
             out.raw_meas_svid[i] = in.raw.meas[src].svid;
           }
-          using T_elem_raw_meas_sigid = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_sigid<T_elem_raw_meas_sigid>::value) {
+          if constexpr (has_sigid<T_elem>::value) {
             out.raw_meas_sigid[i] = in.raw.meas[src].sigid;
           }
-          using T_elem_raw_meas_snr = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_snr<T_elem_raw_meas_snr>::value) {
+          if constexpr (has_snr<T_elem>::value) {
             out.raw_meas_snr[i] = in.raw.meas[src].snr;
           }
-          using T_elem_raw_meas_freqid = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_freqid<T_elem_raw_meas_freqid>::value) {
+          if constexpr (has_freqid<T_elem>::value) {
             out.raw_meas_freqid[i] = in.raw.meas[src].freqid;
           }
-          using T_elem_raw_meas_lli = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_lli<T_elem_raw_meas_lli>::value) {
+          if constexpr (has_lli<T_elem>::value) {
             out.raw_meas_lli[i] = in.raw.meas[src].lli;
           }
-          using T_elem_raw_meas_obs_code = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_obs_code<T_elem_raw_meas_obs_code>::value) {
+          if constexpr (has_obs_code<T_elem>::value) {
             out.raw_meas_obs_code[i].assign(
               in.raw.meas[src].obs_code,
               strnlen(in.raw.meas[src].obs_code, sizeof(in.raw.meas[src].obs_code)));
           }
-          using T_elem_raw_meas_codephase = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_codephase<T_elem_raw_meas_codephase>::value) {
+          if constexpr (has_codephase<T_elem>::value) {
             out.raw_meas_codephase[i] = in.raw.meas[src].codephase;
           }
-          using T_elem_raw_meas_carrierphase = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_carrierphase<T_elem_raw_meas_carrierphase>::value) {
+          if constexpr (has_carrierphase<T_elem>::value) {
             out.raw_meas_carrierphase[i] = in.raw.meas[src].carrierphase;
           }
-          using T_elem_raw_meas_pseudorange = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_pseudorange<T_elem_raw_meas_pseudorange>::value) {
+          if constexpr (has_pseudorange<T_elem>::value) {
             out.raw_meas_pseudorange[i] = in.raw.meas[src].pseudorange;
           }
-          using T_elem_raw_meas_deltarange = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_deltarange<T_elem_raw_meas_deltarange>::value) {
+          if constexpr (has_deltarange<T_elem>::value) {
             out.raw_meas_deltarange[i] = in.raw.meas[src].deltarange;
           }
-          using T_elem_raw_meas_doppler = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_doppler<T_elem_raw_meas_doppler>::value) {
+          if constexpr (has_doppler<T_elem>::value) {
             out.raw_meas_doppler[i] = in.raw.meas[src].doppler;
           }
-          using T_elem_raw_meas_locktime = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_locktime<T_elem_raw_meas_locktime>::value) {
+          if constexpr (has_locktime<T_elem>::value) {
             out.raw_meas_locktime[i] = in.raw.meas[src].locktime;
           }
-          using T_elem_raw_meas_l2c = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_l2c<T_elem_raw_meas_l2c>::value) {
+          if constexpr (has_l2c<T_elem>::value) {
             out.raw_meas_l2c[i] = in.raw.meas[src].l2c;
           }
-          using T_elem_raw_meas_c2c = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_c2c<T_elem_raw_meas_c2c>::value) {
+          if constexpr (has_c2c<T_elem>::value) {
             out.raw_meas_c2c[i] = in.raw.meas[src].c2c;
           }
-          using T_elem_raw_meas_satstat = std::decay_t<decltype(in.raw.meas[src])>;
-          if constexpr (has_satstat<T_elem_raw_meas_satstat>::value) {
+          if constexpr (has_satstat<T_elem>::value) {
             out.raw_meas_satstat[i] = in.raw.meas[src].satstat;
           }
         }
@@ -1459,109 +1423,84 @@ inline void fill_imu(
     out.imu_yaw_st.resize(count);
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t src = idx[i];
-      using T_elem_imu_mtime = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mtime<T_elem_imu_mtime>::value) {
+      using T_elem = std::decay_t<decltype(in.imu[src])>;
+      if constexpr (has_mtime<T_elem>::value) {
         out.imu_mtime[i].sec = static_cast<int32_t>(in.imu[src].mtime.tv_sec);
         out.imu_mtime[i].nanosec = static_cast<uint32_t>(in.imu[src].mtime.tv_nsec);
       }
-      using T_elem_imu_time_tag = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_timeTag<T_elem_imu_time_tag>::value) {
+      if constexpr (has_timeTag<T_elem>::value) {
         out.imu_time_tag[i] = in.imu[src].timeTag;
       }
-      using T_elem_imu_msg = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_msg<T_elem_imu_msg>::value) {
+      if constexpr (has_msg<T_elem>::value) {
         out.imu_msg[i].assign(in.imu[src].msg, strnlen(in.imu[src].msg, sizeof(in.imu[src].msg)));
       }
-      using T_elem_imu_acc_len = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_acc_len<T_elem_imu_acc_len>::value) {
+      if constexpr (has_acc_len<T_elem>::value) {
         out.imu_acc_len[i] = in.imu[src].acc_len;
       }
-      using T_elem_imu_acc_x = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_acc_x<T_elem_imu_acc_x>::value) {
+      if constexpr (has_acc_x<T_elem>::value) {
         out.imu_acc_x[i] = in.imu[src].acc_x;
       }
-      using T_elem_imu_acc_y = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_acc_y<T_elem_imu_acc_y>::value) {
+      if constexpr (has_acc_y<T_elem>::value) {
         out.imu_acc_y[i] = in.imu[src].acc_y;
       }
-      using T_elem_imu_acc_z = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_acc_z<T_elem_imu_acc_z>::value) {
+      if constexpr (has_acc_z<T_elem>::value) {
         out.imu_acc_z[i] = in.imu[src].acc_z;
       }
-      using T_elem_imu_depth = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_depth<T_elem_imu_depth>::value) {
+      if constexpr (has_depth<T_elem>::value) {
         out.imu_depth[i] = in.imu[src].depth;
       }
-      using T_elem_imu_dip = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_dip<T_elem_imu_dip>::value) {
+      if constexpr (has_dip<T_elem>::value) {
         out.imu_dip[i] = in.imu[src].dip;
       }
-      using T_elem_imu_gyro_temp = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_gyro_temp<T_elem_imu_gyro_temp>::value) {
+      if constexpr (has_gyro_temp<T_elem>::value) {
         out.imu_gyro_temp[i] = in.imu[src].gyro_temp;
       }
-      using T_elem_imu_gyro_x = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_gyro_x<T_elem_imu_gyro_x>::value) {
+      if constexpr (has_gyro_x<T_elem>::value) {
         out.imu_gyro_x[i] = in.imu[src].gyro_x;
       }
-      using T_elem_imu_gyro_y = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_gyro_y<T_elem_imu_gyro_y>::value) {
+      if constexpr (has_gyro_y<T_elem>::value) {
         out.imu_gyro_y[i] = in.imu[src].gyro_y;
       }
-      using T_elem_imu_gyro_z = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_gyro_z<T_elem_imu_gyro_z>::value) {
+      if constexpr (has_gyro_z<T_elem>::value) {
         out.imu_gyro_z[i] = in.imu[src].gyro_z;
       }
-      using T_elem_imu_heading = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_heading<T_elem_imu_heading>::value) {
+      if constexpr (has_heading<T_elem>::value) {
         out.imu_heading[i] = in.imu[src].heading;
       }
-      using T_elem_imu_mag_len = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mag_len<T_elem_imu_mag_len>::value) {
+      if constexpr (has_mag_len<T_elem>::value) {
         out.imu_mag_len[i] = in.imu[src].mag_len;
       }
-      using T_elem_imu_mag_x = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mag_x<T_elem_imu_mag_x>::value) {
+      if constexpr (has_mag_x<T_elem>::value) {
         out.imu_mag_x[i] = in.imu[src].mag_x;
       }
-      using T_elem_imu_mag_y = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mag_y<T_elem_imu_mag_y>::value) {
+      if constexpr (has_mag_y<T_elem>::value) {
         out.imu_mag_y[i] = in.imu[src].mag_y;
       }
-      using T_elem_imu_mag_z = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mag_z<T_elem_imu_mag_z>::value) {
+      if constexpr (has_mag_z<T_elem>::value) {
         out.imu_mag_z[i] = in.imu[src].mag_z;
       }
-      using T_elem_imu_pitch = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_pitch<T_elem_imu_pitch>::value) {
+      if constexpr (has_pitch<T_elem>::value) {
         out.imu_pitch[i] = in.imu[src].pitch;
       }
-      using T_elem_imu_roll = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_roll<T_elem_imu_roll>::value) {
+      if constexpr (has_roll<T_elem>::value) {
         out.imu_roll[i] = in.imu[src].roll;
       }
-      using T_elem_imu_temp = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_temp<T_elem_imu_temp>::value) {
+      if constexpr (has_temp<T_elem>::value) {
         out.imu_temp[i] = in.imu[src].temp;
       }
-      using T_elem_imu_yaw = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_yaw<T_elem_imu_yaw>::value) {
+      if constexpr (has_yaw<T_elem>::value) {
         out.imu_yaw[i] = in.imu[src].yaw;
       }
-      using T_elem_imu_mag_st = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_mag_st<T_elem_imu_mag_st>::value) {
+      if constexpr (has_mag_st<T_elem>::value) {
         out.imu_mag_st[i] = in.imu[src].mag_st;
       }
-      using T_elem_imu_pitch_st = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_pitch_st<T_elem_imu_pitch_st>::value) {
+      if constexpr (has_pitch_st<T_elem>::value) {
         out.imu_pitch_st[i] = in.imu[src].pitch_st;
       }
-      using T_elem_imu_roll_st = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_roll_st<T_elem_imu_roll_st>::value) {
+      if constexpr (has_roll_st<T_elem>::value) {
         out.imu_roll_st[i] = in.imu[src].roll_st;
       }
-      using T_elem_imu_yaw_st = std::decay_t<decltype(in.imu[src])>;
-      if constexpr (has_yaw_st<T_elem_imu_yaw_st>::value) {
+      if constexpr (has_yaw_st<T_elem>::value) {
         out.imu_yaw_st[i] = in.imu[src].yaw_st;
       }
     }

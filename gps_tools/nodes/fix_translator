@@ -17,17 +17,24 @@ class FixTranslator(Node):
 
     def __init__(self):
         super().__init__('fix_translator')
-        qos = QoSProfile(
+        pub_qos = QoSProfile(
             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
             reliability=QoSReliabilityPolicy.RELIABLE,
             history=QoSHistoryPolicy.KEEP_LAST,
             depth=10)
-        self.navsat_pub = self.create_publisher(NavSatFix, 'navsat_fix_out', qos_profile=qos)
-        self.gps_pub = self.create_publisher(GPSFix, 'gps_fix_out', qos_profile=qos)
+        # VOLATILE subscriptions match both VOLATILE publishers (such as
+        # gpsd_client and standard ROS 2 GPS drivers) and TRANSIENT_LOCAL ones.
+        sub_qos = QoSProfile(
+            durability=QoSDurabilityPolicy.VOLATILE,
+            reliability=QoSReliabilityPolicy.RELIABLE,
+            history=QoSHistoryPolicy.KEEP_LAST,
+            depth=10)
+        self.navsat_pub = self.create_publisher(NavSatFix, 'navsat_fix_out', qos_profile=pub_qos)
+        self.gps_pub = self.create_publisher(GPSFix, 'gps_fix_out', qos_profile=pub_qos)
         self.navsat_sub = self.create_subscription(
-            NavSatFix, 'navsat_fix_in', self.navsat_callback, qos_profile=qos)
+            NavSatFix, 'navsat_fix_in', self.navsat_callback, qos_profile=sub_qos)
         self.gps_sub = self.create_subscription(
-            GPSFix, 'gps_fix_in', self.gps_callback, qos_profile=qos)
+            GPSFix, 'gps_fix_in', self.gps_callback, qos_profile=sub_qos)
 
     def navsat_callback(self, navsat_msg):
         gps_msg = converter.navsatfix_to_gpsfix(navsat_msg)

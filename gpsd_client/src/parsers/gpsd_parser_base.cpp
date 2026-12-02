@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cinttypes>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -303,16 +304,33 @@ std::optional<sensor_msgs::msg::NavSatFix> GpsdParserBase::parseNavSatFix(
 
   /* GPSd leaves the fix time unset when the receiver has no time to give,
    * which a receiver without a fix often does not. Stamping with it would put
-   * the message at the epoch.
+   * the message at the epoch. Also guard against values outside what
+   * builtin_interfaces::msg::Time (int32_t sec, uint32_t nanosec < 1e9) can
+   * represent: after January 2038, casting tv_sec to uint32_t wraps into a
+   * negative int32_t and throws in rclcpp::Time (or silently wraps to 1902).
    */
-  const bool have_gps_time = (data.fix.time.tv_sec > 0) || (data.fix.time.tv_nsec > 0);
-  if (context_.use_gps_time && have_gps_time &&
-    ((data.online.tv_sec > 0) || (data.online.tv_nsec > 0)))
-  {
-    fix.header.stamp = rclcpp::Time(
-      static_cast<uint32_t>(data.fix.time.tv_sec),
-      static_cast<uint32_t>(data.fix.time.tv_nsec));
+  constexpr int64_t kMaxStampSec = std::numeric_limits<int32_t>::max();
+  const bool have_nonzero_gps_time = (data.fix.time.tv_sec != 0) || (data.fix.time.tv_nsec != 0);
+  const bool valid_gps_time =
+    (data.fix.time.tv_sec >= 0) &&
+    (static_cast<int64_t>(data.fix.time.tv_sec) <= kMaxStampSec) &&
+    (data.fix.time.tv_nsec >= 0) &&
+    (static_cast<int64_t>(data.fix.time.tv_nsec) < static_cast<int64_t>(NANOSECONDS_IN_SECOND)) &&
+    have_nonzero_gps_time;
+  if (context_.use_gps_time && valid_gps_time && isOnline(data)) {
+    const int64_t stamp_ns =
+      static_cast<int64_t>(data.fix.time.tv_sec) * static_cast<int64_t>(NANOSECONDS_IN_SECOND) +
+      static_cast<int64_t>(data.fix.time.tv_nsec);
+    fix.header.stamp = rclcpp::Time(stamp_ns);
   } else {
+    if (context_.use_gps_time && have_nonzero_gps_time && isOnline(data)) {
+      RCLCPP_WARN_ONCE(
+        rclcpp::get_logger("gpsd_client"),
+        "GPS fix time (%" PRId64 ".%09" PRId64 ") is outside the representable ROS Time range; "
+        "falling back to node clock",
+        static_cast<int64_t>(data.fix.time.tv_sec),
+        static_cast<int64_t>(data.fix.time.tv_nsec));
+    }
     fix.header.stamp = fallback_stamp;
   }
 

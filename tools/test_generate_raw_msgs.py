@@ -316,5 +316,31 @@ class OrphanScope(unittest.TestCase):
         self.assertEqual('GPSD', gen.MESSAGE_PREFIX)
 
 
+class GroupFillGeneration(unittest.TestCase):
+
+    def test_guards_nested_members_and_underscored_array_names(self):
+        src = (
+            'struct inner_t { int leaf_a; double leaf_b; };\n'
+            'struct item_t { struct inner_t sub; int count; };\n'
+            'struct gps_data_t { struct item_t sensor_items[4]; };\n'
+        )
+        model = gen.build_model((16, 1), src, scope_members=('sensor_items',))
+        gen.flatten_model(model)
+        code = gen.emit_parser(model, 'test-rev')
+        # Underscored array member name must stay a single hop, not split into two.
+        self.assertIn('if constexpr (has_sensor_items<T>::value)', code)
+        self.assertIn('in.sensor_items[src]', code)
+        # Nested struct fields inside an array element must each be guarded.
+        self.assertIn('if constexpr (has_sub<T_elem>::value)', code)
+        self.assertIn('if constexpr (has_leaf_a<T_sensor_items_sub>::value)', code)
+        self.assertIn('if constexpr (has_leaf_b<T_sensor_items_sub>::value)', code)
+
+    def test_struct_typedefs_are_scoped_per_model(self):
+        src_a = 'typedef struct foo_a_t my_t;\n'
+        src_b = 'typedef struct foo_b_t my_t;\n'
+        self.assertEqual(gen.Model((16, 0), src_a).struct_typedefs(), {'my_t': 'foo_a_t'})
+        self.assertEqual(gen.Model((16, 1), src_b).struct_typedefs(), {'my_t': 'foo_b_t'})
+
+
 if __name__ == '__main__':
     unittest.main()

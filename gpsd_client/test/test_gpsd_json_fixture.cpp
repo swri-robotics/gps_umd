@@ -251,7 +251,8 @@ TEST(JsonFixtureParser, ThreeDFixPopulatesGpsFix)
   EXPECT_DOUBLE_EQ(fix.tdop, 1.4);
   EXPECT_DOUBLE_EQ(fix.gdop, 1.5);
 
-  EXPECT_DOUBLE_EQ(fix.err, 4.5);
+  EXPECT_DOUBLE_EQ(fix.err, 5.5);
+  EXPECT_DOUBLE_EQ(fix.err_horz, 4.5);
   EXPECT_DOUBLE_EQ(fix.err_vert, 3.5);
   EXPECT_DOUBLE_EQ(fix.err_track, 0.5);
   EXPECT_DOUBLE_EQ(fix.err_speed, 0.75);

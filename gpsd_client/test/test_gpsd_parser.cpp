@@ -110,6 +110,7 @@ gps_data_t makeThreeDFix()
   data.fix.epc = 1.25;
   data.fix.ept = 0.005;
   data.fix.eph = 4.5;
+  data.fix.sep = 5.5;
 
   data.dop.pdop = 1.1;
   data.dop.hdop = 1.2;
@@ -174,7 +175,8 @@ TEST(GpsdParser, ThreeDFixPopulatesGpsFix)
   EXPECT_DOUBLE_EQ(fix.tdop, 1.4);
   EXPECT_DOUBLE_EQ(fix.gdop, 1.5);
 
-  EXPECT_DOUBLE_EQ(fix.err, 4.5);
+  EXPECT_DOUBLE_EQ(fix.err, 5.5);
+  EXPECT_DOUBLE_EQ(fix.err_horz, 4.5);
   EXPECT_DOUBLE_EQ(fix.err_vert, 3.5);
   EXPECT_DOUBLE_EQ(fix.err_track, 0.5);
   EXPECT_DOUBLE_EQ(fix.err_speed, 0.75);
@@ -273,7 +275,8 @@ TEST(GpsdParser, NoFixSetsNoFixStatus)
   const std::vector<double> measurements = {
     fix.time, fix.latitude, fix.longitude, fix.altitude, fix.track, fix.speed,
     fix.climb, fix.pdop, fix.hdop, fix.vdop, fix.tdop, fix.gdop, fix.err,
-    fix.err_vert, fix.err_track, fix.err_speed, fix.err_climb, fix.err_time};
+    fix.err_horz, fix.err_vert, fix.err_track, fix.err_speed, fix.err_climb,
+    fix.err_time};
   for (const double value : measurements) {
     EXPECT_TRUE(std::isnan(value));
   }
@@ -438,9 +441,12 @@ TEST(GpsdParser, LegacyFixSemanticsKeepsTheOldNavSatFixCovariance)
     navsat_fix->position_covariance_type,
     sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN);
 
-  // GPSFix never had a covariance to be compatible with, so it gets variances.
+  // GPSFix never had a covariance to be compatible with, so it gets variances,
+  // while keeping eph in err and leaving err_horz at 0 under legacy semantics.
   gps_msgs::msg::GPSFix gps_fix = parser->parseGpsFix(data, rclcpp::Time(42, 0));
   EXPECT_DOUBLE_EQ(gps_fix.position_covariance[0], expectedVariance(1.5));
+  EXPECT_DOUBLE_EQ(gps_fix.err, 4.5);
+  EXPECT_DOUBLE_EQ(gps_fix.err_horz, 0.0);
 }
 
 TEST(GpsdParser, ServiceBitmaskAndSbasStatus)

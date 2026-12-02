@@ -179,6 +179,7 @@ struct Tpv
   double speed = NAN;
   double climb = NAN;
   double eph = NAN;
+  double sep = NAN;
   double epv = NAN;
   double ept = NAN;
   double epx = NAN;

@@ -99,6 +99,7 @@ gpsd_client::test::Tpv threeDFix(double latitude = 29.44)
   tpv.epy = 2.5;
   tpv.epv = 3.5;
   tpv.eph = 4.5;
+  tpv.sep = 5.5;
   return tpv;
 }
 
@@ -364,7 +365,8 @@ TEST_F(ClientNode, PublishesAFixFromATpvReport)
   EXPECT_DOUBLE_EQ(29.44, extended->latitude);
   EXPECT_DOUBLE_EQ(-98.61, extended->longitude);
   EXPECT_DOUBLE_EQ(250.0, extended->altitude);
-  EXPECT_DOUBLE_EQ(4.5, extended->err);
+  EXPECT_DOUBLE_EQ(5.5, extended->err);
+  EXPECT_DOUBLE_EQ(4.5, extended->err_horz);
   EXPECT_DOUBLE_EQ(Variance(1.5), extended->position_covariance[0]);
   EXPECT_DOUBLE_EQ(Variance(2.5), extended->position_covariance[4]);
   EXPECT_DOUBLE_EQ(Variance(3.5), extended->position_covariance[8]);
@@ -567,6 +569,8 @@ TEST_F(ClientNode, LegacyFixSemanticsKeepsTheOldNavSatFixCovariance)
   auto extended = extended_fix_->next();
   ASSERT_TRUE(extended.has_value());
   EXPECT_DOUBLE_EQ(Variance(1.5), extended->position_covariance[0]);
+  EXPECT_DOUBLE_EQ(4.5, extended->err);
+  EXPECT_DOUBLE_EQ(0.0, extended->err_horz);
 }
 
 TEST_F(ClientNode, AdvertisesTheRawAndJsonTopicsOnlyWhenAsked)

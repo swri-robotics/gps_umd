@@ -18,7 +18,8 @@ gpsd_client:
     uncertainty_to_sigma: 1.96
     # Publish as older releases did: fix's covariance as uncertainties in
     # meters, not variances, and extended_fix's dead-reckoned, simulated and
-    # time-only fixes as STATUS_FIX. Will be removed in a future release.
+    # time-only fixes as STATUS_FIX and eph in err instead of err_horz. Will be
+    # removed in a future release.
     legacy_fix_semantics: false
     # Mirror of gpsd's gps_data_t on gpsd_raw, in a message named after the
     # libgps API this package was built against (GPSDRaw<MAJOR>v<MINOR>).

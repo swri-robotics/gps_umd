@@ -28,6 +28,7 @@
 
 #include "gps_tools/conversions.hpp"
 
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -232,13 +233,24 @@ void UTMtoLL(
   const double UTMNorthing, const double UTMEasting,
   const char * const UTMZone, double & Lat, double & Long)
 {
+  if (UTMZone == nullptr) {
+    Lat = NAN;
+    Long = NAN;
+    return;
+  }
+
   // std::strtol rather than C++17's std::from_chars: unlike strtol,
   // from_chars skips no leading whitespace and rejects a leading '+', so
   // zones such as " 14R" or "+14R" that have always parsed would stop parsing.
   char * letter = nullptr;
   const int zone = static_cast<int>(std::strtol(UTMZone, &letter, kDecimalBase));
+  while (*letter != '\0' && std::isspace(static_cast<unsigned char>(*letter))) {
+    ++letter;
+  }
   // A missing letter reads as the terminating '\0', and so as south too.
-  const bool south = *letter < kFirstNorthernBand;
+  // Normalize lowercase letters so southern bands like 'h' are not treated as north.
+  const int band = std::toupper(static_cast<unsigned char>(*letter));
+  const bool south = band < kFirstNorthernBand;
   const double lon0 = centralMeridian(zone);
 
   // Remove the false origin to get coordinates relative to the zone's own.

@@ -39,8 +39,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
+#include <future>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -48,16 +51,25 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include <gps_msgs/msg/gps_fix.hpp>
+#include <gps_msgs/msg/gps_status.hpp>
+#include <gps_msgs/msg/gpsd_json.hpp>
 #include <lifecycle_msgs/msg/state.hpp>
 #include <lifecycle_msgs/msg/transition.hpp>
 #include <lifecycle_msgs/srv/change_state.hpp>
-#include <rclcpp/parameter_map.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp_lifecycle/lifecycle_node.hpp>
+#include <sensor_msgs/msg/nav_sat_fix.hpp>
+#include <sensor_msgs/msg/nav_sat_status.hpp>
 
+#include <gpsd_client/gps.hpp>
+#include <gpsd_client/gpsd_client_base.hpp>
 #include <gpsd_client/gpsd_client_component.hpp>
 #include <gpsd_client/gpsd_client_lifecycle_component.hpp>
+#include <gpsd_client/gpsd_raw_message.hpp>
 
 #include "fake_gpsd.hpp"
 #include "gpsd_json_fixture.hpp"

@@ -29,9 +29,12 @@
 #ifndef GPSD_CLIENT__GPSD_RAW_PARSER_HPP_
 #define GPSD_CLIENT__GPSD_RAW_PARSER_HPP_
 
-#include <optional>
+#include <cstddef>
 #include <utility>
 
+#include <rclcpp/rclcpp.hpp>
+
+#include <gpsd_client/gps.hpp>
 #include <gpsd_client/gpsd_parser.hpp>
 #include <gpsd_client/gpsd_raw_message.hpp>
 

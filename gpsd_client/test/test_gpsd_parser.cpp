@@ -30,10 +30,21 @@
 
 #include <cmath>
 #include <cstdint>
+#include <ctime>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
+#include <gps_msgs/msg/gps_fix.hpp>
+#include <gps_msgs/msg/gps_status.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/nav_sat_fix.hpp>
+#include <sensor_msgs/msg/nav_sat_status.hpp>
+
+#include <gpsd_client/gps.hpp>
+#include <gpsd_client/gpsd_parser.hpp>
 #include <gpsd_client/gpsd_parser_factory.hpp>
 
 namespace

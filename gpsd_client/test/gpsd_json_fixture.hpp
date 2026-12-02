@@ -58,7 +58,7 @@
 #include <string_view>
 #include <vector>
 
-#include <gpsd_client/gpsd_parser.hpp>
+#include <gpsd_client/gps.hpp>
 
 namespace gpsd_client
 {

@@ -39,6 +39,6 @@
   "gps_tools/conversions.h is deprecated and will be removed in a future release, " \
   "include gps_tools/conversions.hpp instead")
 
-#include "gps_tools/conversions.hpp"
+#include "gps_tools/conversions.hpp"  // IWYU pragma: export
 
 #endif  // GPS_TOOLS__CONVERSIONS_H_

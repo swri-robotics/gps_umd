@@ -32,6 +32,9 @@
 #include <cstddef>
 #include <vector>
 
+#include <gpsd_client/gpsd_parser.hpp>
+#include <gpsd_client/gpsd_raw_message.hpp>
+
 namespace gpsd_client
 {
 

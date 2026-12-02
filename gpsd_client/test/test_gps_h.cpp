@@ -35,10 +35,12 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include <gpsd_client/gps.hpp>
 // Again, directly: gps.h's include guard has to keep the macros from coming
 // back.
-#include <gps.h>  // NOLINT(build/include_order)
+#include <gps.h>  // IWYU pragma: keep  // NOLINT(build/include_order)
 
 #include <gps_msgs/msg/gps_status.hpp>
 #include <sensor_msgs/msg/nav_sat_status.hpp>

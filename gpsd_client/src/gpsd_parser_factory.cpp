@@ -28,8 +28,11 @@
 
 #include <gpsd_client/gpsd_parser_factory.hpp>
 
-#include <gpsd_client/parsers/gpsd_parser_v9.hpp>
-#include <gpsd_client/parsers/gpsd_parser_v16.hpp>
+#include <gpsd_client/gps.hpp>
+#include <gpsd_client/gpsd_parser.hpp>
+#include <gpsd_client/gpsd_raw_parser.hpp>
+#include <gpsd_client/parsers/gpsd_parser_v9.hpp>  // IWYU pragma: keep
+#include <gpsd_client/parsers/gpsd_parser_v16.hpp>  // IWYU pragma: keep
 
 namespace gpsd_client
 {

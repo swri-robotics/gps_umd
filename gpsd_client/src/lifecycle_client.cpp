@@ -26,6 +26,9 @@
 //
 // *****************************************************************************
 
+#include <functional>
+#include <string>
+
 #include <gpsd_client/gpsd_client_lifecycle_component.hpp>
 
 #include <rclcpp_components/register_node_macro.hpp>

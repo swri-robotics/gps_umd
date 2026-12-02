@@ -592,6 +592,30 @@ TEST_F(ClientNode, RawTopicCarriesTheReport)
   EXPECT_NE(0u, raw->set & LATLON_SET);
 }
 
+TEST_F(ClientNode, RawTopicPreservesUnionReportsBeforeTpvInSameCycle)
+{
+  /* A TPV report clears union bits in gps_data_t::set. Sending a VERSION
+   * (union-arm) report followed immediately by a TPV in a single write
+   * exercises multi-report draining in one poll cycle: gpsd_raw must publish
+   * the VERSION report before the TPV overwrites the mask.
+   */
+  start({rclcpp::Parameter("publish_gpsd_raw", true)});
+  waitForDiscovery(true, false);
+
+  const std::string version =
+    R"({"class":"VERSION","release":"3.27.5","rev":"release-3.27.5",)"
+    R"("proto_major":3,"proto_minor":15})";
+  const std::string tpv = gpsd_client::test::tpvJson(threeDFix(31.25));
+  ASSERT_TRUE(fake_.send(version + "\r\n" + tpv + "\r\n"));
+
+  const std::vector<GpsdRawMsg> raws = raw_->waitForCount(2);
+  ASSERT_EQ(2u, raws.size());
+  EXPECT_NE(0u, raws[0].set & GpsdRawMsg::SET_VERSION);
+  EXPECT_EQ("3.27.5", raws[0].version_release);
+  EXPECT_NE(0u, raws[1].set & GpsdRawMsg::SET_LATLON);
+  EXPECT_DOUBLE_EQ(31.25, raws[1].fix_latitude);
+}
+
 TEST_F(ClientNode, JsonTopicCarriesEveryReportAndTheFixTopicsTheLatest)
 {
   start({rclcpp::Parameter("publish_gpsd_json", true)});

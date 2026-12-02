@@ -28,8 +28,10 @@
 
 #include <gpsd_client/parsers/gpsd_parser_base.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 
 #include <gps_msgs/msg/gps_status.hpp>
@@ -38,6 +40,24 @@
 
 namespace gpsd_client
 {
+namespace
+{
+int clampedVisibleSatellites(const gps_data_t & data)
+{
+  return std::clamp(data.satellites_visible, 0, MAXCHANNELS);
+}
+
+int32_t toSatelliteInt(double value)
+{
+  constexpr double kMin = static_cast<double>(std::numeric_limits<int32_t>::min());
+  constexpr double kMax = static_cast<double>(std::numeric_limits<int32_t>::max());
+  if (!std::isfinite(value)) {
+    return 0;
+  }
+  return static_cast<int32_t>(std::clamp(value, kMin, kMax));
+}
+}  // namespace
+
 constexpr uint32_t NANOSECONDS_IN_SECOND = 1e9;
 
 bool GpsdParserBase::isOnline(const gps_data_t & data) const
@@ -47,7 +67,8 @@ bool GpsdParserBase::isOnline(const gps_data_t & data) const
 
 bool GpsdParserBase::usedSbas(const gps_data_t & data)
 {
-  for (int i = 0; i < data.satellites_visible; ++i) {
+  const int visible = clampedVisibleSatellites(data);
+  for (int i = 0; i < visible; ++i) {
     if (data.skyview[i].used && data.skyview[i].gnssid == GNSSID_SBAS) {
       return true;
     }
@@ -168,27 +189,30 @@ gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
   fix.header.stamp = stamp;
   fix.header.frame_id = context_.frame_id;
 
-  status.satellites_used = data.satellites_used;
+  const int visible = clampedVisibleSatellites(data);
+  const int used = std::clamp(data.satellites_used, 0, MAXCHANNELS);
 
-  status.satellite_used_prn.reserve(data.satellites_used);
-  for (int i = 0; i < data.satellites_visible; ++i) {
+  status.satellites_used = static_cast<uint16_t>(used);
+
+  status.satellite_used_prn.reserve(static_cast<std::size_t>(std::min(used, visible)));
+  for (int i = 0; i < visible; ++i) {
     if (data.skyview[i].used) {
       status.satellite_used_prn.push_back(data.skyview[i].PRN);
     }
   }
 
-  status.satellites_visible = data.satellites_visible;
+  status.satellites_visible = static_cast<uint16_t>(visible);
 
-  status.satellite_visible_prn.resize(status.satellites_visible);
-  status.satellite_visible_z.resize(status.satellites_visible);
-  status.satellite_visible_azimuth.resize(status.satellites_visible);
-  status.satellite_visible_snr.resize(status.satellites_visible);
+  status.satellite_visible_prn.resize(static_cast<std::size_t>(visible));
+  status.satellite_visible_z.resize(static_cast<std::size_t>(visible));
+  status.satellite_visible_azimuth.resize(static_cast<std::size_t>(visible));
+  status.satellite_visible_snr.resize(static_cast<std::size_t>(visible));
 
-  for (int i = 0; i < data.satellites_visible; ++i) {
+  for (int i = 0; i < visible; ++i) {
     status.satellite_visible_prn[i] = data.skyview[i].PRN;
-    status.satellite_visible_z[i] = data.skyview[i].elevation;
-    status.satellite_visible_azimuth[i] = data.skyview[i].azimuth;
-    status.satellite_visible_snr[i] = data.skyview[i].ss;
+    status.satellite_visible_z[i] = toSatelliteInt(data.skyview[i].elevation);
+    status.satellite_visible_azimuth[i] = toSatelliteInt(data.skyview[i].azimuth);
+    status.satellite_visible_snr[i] = toSatelliteInt(data.skyview[i].ss);
   }
 
   if (((data.fix.mode == MODE_2D) || (data.fix.mode == MODE_3D)) &&
@@ -299,7 +323,8 @@ std::optional<sensor_msgs::msg::NavSatFix> GpsdParserBase::parseNavSatFix(
 #else
   fix.status.service = sensor_msgs::msg::NavSatStatus::SERVICE_UNKNOWN;
 #endif
-  for (int i = 0; i < data.satellites_visible; ++i) {
+  const int visible = clampedVisibleSatellites(data);
+  for (int i = 0; i < visible; ++i) {
     if (data.skyview[i].used) {
       if (data.skyview[i].gnssid == GNSSID_GPS) {
         fix.status.service |= sensor_msgs::msg::NavSatStatus::SERVICE_GPS;

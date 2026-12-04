@@ -122,6 +122,8 @@ constexpr double kPrnLabelOverflowX = 4.0;
 constexpr double kPrnLabelTopGap = 2.0;
 constexpr double kPrnLabelBottomPad = 3.0;
 
+// Qt 6 deprecated QMouseEvent::pos()/globalPos() in favor of floating-point
+// position()/globalPosition(); wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
 QPointF mouse_local_pos(const QMouseEvent * event)
 {
 #if defined(QT_VERSION) && QT_VERSION >= 0x060000
@@ -332,6 +334,7 @@ void SnrChartWidget::paintEvent(QPaintEvent * event)
       });
   }
 
+  // Round ceiling up to the next 10 dB-Hz step when any satellite exceeds 50 dB.
   int max_snr = kDefaultMaxSnr;
   for (const auto & sat : sats) {
     if (sat.snr.has_value() && *sat.snr > max_snr) {
@@ -389,6 +392,8 @@ void SnrChartWidget::paintEvent(QPaintEvent * event)
     return;
   }
 
+  // Skip intermediate PRN labels when slots are narrower than a 3-digit PRN,
+  // while always showing the active (selected or hovered) satellite's PRN.
   const double slot_w = chart_w / static_cast<double>(sats.size());
   const double bar_w = std::clamp(slot_w * kSlotBarFillRatio, kMinBarWidth, kMaxBarWidth);
   const double snr_label_min_w =

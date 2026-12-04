@@ -26,6 +26,10 @@
 //
 // *****************************************************************************
 
+/// @file skyview_theme.hpp
+/// @brief Mapviz-matched light/dark palettes, font-scaled QSS generation, and
+///        shared color/tooltip helpers for rqt_gps_skyview widgets.
+
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_THEME_HPP_
 #define RQT_GPS_SKYVIEW__SKYVIEW_THEME_HPP_
 
@@ -41,31 +45,54 @@
 namespace rqt_gps_skyview
 {
 
+/// User-selectable color theme mode.
 enum class ThemeMode
 {
-  System,
-  Light,
-  Dark
+  System,  ///< Follow OS color scheme (standalone) or host rqt palette (embedded).
+  Light,   ///< Force Mapviz light palette.
+  Dark     ///< Force Mapviz dark palette.
 };
 
+/// Serialize a ThemeMode to its settings key string ("system", "light", or "dark").
 QString theme_mode_to_string(ThemeMode mode);
+
+/// Parse a theme mode string (case-insensitive), defaulting to ThemeMode::System.
 ThemeMode theme_mode_from_string(const QString & value);
 
+/// Linearly blend color @p a toward @p b by factor @p amount in [0, 1].
 QColor mix_color(const QColor & a, const QColor & b, double amount);
+
+/// @return True when @p palette has a darker Window background than WindowText.
 bool is_dark_palette(const QPalette & palette);
+
+/// @return High-contrast dark or white text color for legibility on @p rgb.
 QColor contrasting_text_color(const RgbColor & rgb);
+
+/// Return a copy of @p base_font scaled by @p scale (with minimum readability floor).
 QFont scaled_font(const QFont & base_font, double scale, bool bold = false);
 
+/// Snapshot the original desktop QPalette once before standalone theming alters it.
 void capture_desktop_palette();
+
+/// @return True when the OS desktop prefers a dark color scheme.
 bool system_prefers_dark();
 
+/// Build a QPalette matching Mapviz's light or dark theme colors.
 QPalette mapviz_palette(bool dark);
+
+/// Build font-scaled Mapviz-style QSS derived from @p palette and @p font metrics.
 QString mapviz_stylesheet(const QPalette & palette, const QFont & font);
+
+/// Build QSS styling for the fix-status badge under severity @p level.
 QString status_badge_qss(
   const std::string & level,
   const QPalette & palette,
   const QFont & font);
+
+/// Adjust a satellite RGB color for high readability in the satellite table.
 QColor table_snr_color(const RgbColor & rgb, const QPalette & palette);
+
+/// Build a multi-line tooltip summarizing PRN, constellation, fix usage, geometry, and SNR.
 QString format_satellite_tooltip(const SatelliteInfo & sat);
 
 }  // namespace rqt_gps_skyview

@@ -67,6 +67,9 @@ std::string GpsSkyviewPlugin::parseTopicArgument(const QStringList & argv)
 
 void GpsSkyviewPlugin::initPlugin(qt_gui_cpp::PluginContext & context)
 {
+  // rqt_gui_cpp injects node_ via passInNode() before invoking initPlugin().
+  // context.addWidget() transfers Qt parent ownership of widget_ to rqt's dock
+  // widget; QPointer<SkyviewWidget> guards against rqt deleting it before us.
   const std::string initial_topic = parseTopicArgument(context.argv());
   widget_ = new SkyviewWidget(node_, initial_topic, false);
 

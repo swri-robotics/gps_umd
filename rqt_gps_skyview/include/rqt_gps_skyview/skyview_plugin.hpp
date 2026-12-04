@@ -26,6 +26,9 @@
 //
 // *****************************************************************************
 
+/// @file skyview_plugin.hpp
+/// @brief rqt_gui_cpp::Plugin entry point exposing SkyviewWidget to rqt.
+
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_PLUGIN_HPP_
 #define RQT_GPS_SKYVIEW__SKYVIEW_PLUGIN_HPP_
 
@@ -59,6 +62,11 @@
 namespace rqt_gps_skyview
 {
 
+/// rqt C++ plugin visualizing GNSS satellites from GPSFix or GPSStatus topics.
+///
+/// Exported via pluginlib as @c rqt_gps_skyview::GpsSkyviewPlugin. The plugin
+/// delegates all UI and ROS 2 subscription management to SkyviewWidget, whose
+/// Qt lifetime is owned by the rqt dock container after @c context.addWidget().
 class GpsSkyviewPlugin : public rqt_gui_cpp::Plugin
 {
   Q_OBJECT
@@ -66,17 +74,26 @@ class GpsSkyviewPlugin : public rqt_gui_cpp::Plugin
 public:
   GpsSkyviewPlugin();
 
+  /// Create and register SkyviewWidget inside the rqt PluginContext.
   void initPlugin(qt_gui_cpp::PluginContext & context) override;
+
+  /// Stop widget timers, disconnect display signals, and release ROS subscriptions.
   void shutdownPlugin() override;
+
+  /// Persist plugin state (topic, color mode, theme, trails, splitters) to rqt settings.
   void saveSettings(
     qt_gui_cpp::Settings & plugin_settings,
     qt_gui_cpp::Settings & instance_settings) const override;
+
+  /// Restore previously persisted plugin state from rqt settings.
   void restoreSettings(
     const qt_gui_cpp::Settings & plugin_settings,
     const qt_gui_cpp::Settings & instance_settings) override;
 
+  /// Extract a @c --topic value (supporting both @c --topic @c NAME and @c --topic=NAME).
   static std::string parseTopicArgument(const QStringList & argv);
 
+  /// @return Non-owning pointer to the active SkyviewWidget, or nullptr if destroyed.
   SkyviewWidget * widget() const noexcept {return widget_.data();}
 
 private:

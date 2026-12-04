@@ -26,6 +26,10 @@
 //
 // *****************************************************************************
 
+/// @file skyview_widget.hpp
+/// @brief Composite rqt widget coordinating ROS 2 topic discovery/subscription,
+///        the polar skyplot, SNR chart, satellite table, and Mapviz theming.
+
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_WIDGET_HPP_
 #define RQT_GPS_SKYVIEW__SKYVIEW_WIDGET_HPP_
 
@@ -77,28 +81,50 @@ namespace rqt_gps_skyview
 class SkyplotWidget;
 class SnrChartWidget;
 
+/// Serializable UI configuration persisted across rqt or standalone sessions.
 struct SkyviewSavedState
 {
-  QString topic;
-  QString color_mode;
-  QString theme_mode;
-  bool show_trails{false};
-  QByteArray main_splitter;
-  QByteArray right_splitter;
+  QString topic;              ///< Active or pending ROS 2 topic name.
+  QString color_mode;         ///< "snr" or "constellation".
+  QString theme_mode;         ///< "system", "light", or "dark".
+  bool show_trails{false};    ///< Whether historical sky tracks are enabled.
+  QByteArray main_splitter;   ///< Saved QSplitter state for left/right panels.
+  QByteArray right_splitter;  ///< Saved QSplitter state for SNR chart / table.
 };
 
+/// Scan the ROS 2 graph for GPSFix and GPSStatus topics.
+///
+/// @param node Active rclcpp Node (returns an empty vector if null).
+/// @return Sorted (topic_name, msg_type) pairs with GPSFix topics listed before GPSStatus.
 std::vector<std::pair<std::string, std::string>> discover_supported_topics(
   const rclcpp::Node::SharedPtr & node);
 
+/// Build a subscriber QoS compatible with existing publishers on @p topic_name.
+///
+/// Uses BEST_EFFORT reliability (compatible with both RELIABLE and BEST_EFFORT DDS
+/// publishers) and selects TRANSIENT_LOCAL durability when all current publishers
+/// advertise it so latched messages are delivered immediately.
 rclcpp::QoS build_compatible_qos(
   const rclcpp::Node::SharedPtr & node,
   const std::string & topic_name);
 
+/// Composite widget hosting the GPS skyplot, SNR chart, sortable satellite table,
+/// fix summary bar, and ROS 2 topic subscription lifecycle.
+///
+/// Incoming ROS 2 messages may arrive on an executor thread; callbacks copy the
+/// parsed SkyviewSnapshot under an internal mutex and the Qt GUI thread drains
+/// updates on a periodic timer.
 class SkyviewWidget : public QWidget
 {
   Q_OBJECT
 
 public:
+  /// Construct the composite skyview widget.
+  ///
+  /// @param node rclcpp Node used for graph discovery and subscriptions (may be null in tests).
+  /// @param initial_topic Optional CLI topic; takes precedence over restored settings.
+  /// @param standalone When true, applies Mapviz styling to the entire QApplication.
+  /// @param parent Optional Qt parent widget.
   explicit SkyviewWidget(
     const rclcpp::Node::SharedPtr & node,
     const std::string & initial_topic = {},
@@ -107,49 +133,91 @@ public:
 
   ~SkyviewWidget() override;
 
+  /// Switch between Mapviz-matched System, Light, and Dark themes.
   void setThemeMode(ThemeMode mode);
+
+  /// Switch theme by settings string ("system", "light", or "dark").
   void setThemeMode(const QString & mode);
+
+  /// @return Active theme mode.
   ThemeMode themeMode() const noexcept {return theme_mode_;}
 
+  /// Set the satellite coloring mode across skyplot, SNR chart, and table.
   void setColorMode(ColorMode mode);
+
+  /// @return Active satellite coloring mode.
   ColorMode colorMode() const;
 
+  /// Toggle historical sky-track rendering on the skyplot.
   void setShowTrails(bool enabled);
+
+  /// @return True when sky-track rendering is enabled.
   bool showTrails() const;
 
+  /// Re-apply the active palette, QSS, and font/DPI-scaled layout metrics.
   void refreshAppearance();
+
+  /// Refresh the topic dropdown from the ROS 2 graph.
+  ///
+  /// @param auto_select If true and no topic is active/pending, subscribe to the first match.
   void refreshTopics(bool auto_select = false);
+
+  /// Subscribe to @p topic_name, or queue it as pending until a publisher appears.
+  ///
+  /// @param topic_name Topic name (with or without the dropdown's " [Type]" suffix).
+  /// @param msg_type_str Optional known ROS 2 message type string to skip graph lookup.
   void setTopic(
     const std::string & topic_name,
     const std::optional<std::string> & msg_type_str = std::nullopt);
+
+  /// Apply a SkyviewSnapshot directly on the GUI thread (also used by unit tests).
   void applySnapshot(const SkyviewSnapshot & snapshot);
+
+  /// Clear displayed satellites, trails, summary fields, and buffered arrival history.
   void clearDisplay();
 
+  /// Poll the ROS 2 graph for pending or auto-selected topics (invoked by discovery timer).
   void pollDiscovery();
+
+  /// Drain any pending snapshot from ROS callbacks and refresh rate/age (invoked by UI timer).
   void pollUiUpdate();
 
+  /// Capture current widget configuration into a backend-independent state struct.
   SkyviewSavedState captureState() const;
+
+  /// Apply a previously captured configuration (preserving any CLI initial_topic).
   void restoreState(const SkyviewSavedState & state);
 
+  /// Save configuration into rqt's qt_gui_cpp::Settings store.
   void saveSettings(
     qt_gui_cpp::Settings & plugin_settings,
     qt_gui_cpp::Settings & instance_settings) const;
+
+  /// Restore configuration from rqt's qt_gui_cpp::Settings store.
   void restoreSettings(
     const qt_gui_cpp::Settings & plugin_settings,
     const qt_gui_cpp::Settings & instance_settings);
 
+  /// Save configuration into a standalone QSettings store.
   void saveSettings(QSettings & settings) const;
+
+  /// Restore configuration from a standalone QSettings store.
   void restoreSettings(const QSettings & settings);
 
+  /// Stop timers, disconnect application/screen signals, and destroy ROS subscriptions.
+  /// Safe to call more than once.
   void shutdownPlugin();
 
-  // Read-only accessors for inspection and tests.
+  /// @return Most recently rendered snapshot, if any.
   const std::optional<SkyviewSnapshot> & displayedSnapshot() const noexcept
   {
     return displayed_snapshot_;
   }
+  /// @return Currently subscribed topic name, if connected.
   const std::optional<std::string> & currentTopic() const noexcept {return current_topic_;}
+  /// @return Topic waiting for a matching publisher to appear, if any.
   const std::optional<std::string> & pendingTopic() const noexcept {return pending_topic_;}
+  /// @return Currently selected satellite PRN across all panels, if any.
   std::optional<int32_t> selectedPrn() const noexcept {return selected_prn_;}
   SkyplotWidget * skyplotWidget() const noexcept {return skyplot_;}
   SnrChartWidget * snrChartWidget() const noexcept {return snr_chart_;}
@@ -159,6 +227,8 @@ public:
   QLabel * positionLabel() const noexcept {return position_label_;}
   QLabel * dopLabel() const noexcept {return dop_label_;}
   QLabel * rateLabel() const noexcept {return rate_label_;}
+
+  /// Synchronize satellite selection across skyplot, SNR chart, and satellite table.
   void selectSatellite(std::optional<int32_t> prn);
 
 protected:

@@ -135,6 +135,9 @@ constexpr std::array<const char *, 6> kTableHeaderTooltips = {
   "Signal-to-Noise Ratio (dB-Hz)"
 };
 
+// QTableWidgetItem subclass that sorts by an explicit numeric or string key
+// rather than display text (avoids Qt 6's removed QVariant::operator< and
+// keeps "--" missing values ordered consistently below valid measurements).
 class SortableTableItem : public QTableWidgetItem
 {
 public:
@@ -225,6 +228,8 @@ std::vector<std::pair<std::string, std::string>> discover_supported_topics(
     }
   }
 
+  // Sort GPSFix topics ahead of GPSStatus (GPSFix carries position + DOP in
+  // addition to satellites), breaking ties alphabetically by topic name.
   std::sort(
     found.begin(), found.end(),
     [](const std::pair<std::string, std::string> & a,
@@ -615,6 +620,8 @@ bool SkyviewWidget::event(QEvent * event)
 void SkyviewWidget::changeEvent(QEvent * event)
 {
   QWidget::changeEvent(event);
+  // Guard against re-entrant palette/style change events triggered while we
+  // update QApplication or widget stylesheets below.
   if (applying_theme_) {
     return;
   }
@@ -705,6 +712,8 @@ QPalette SkyviewWidget::activePalette() const
 
 void SkyviewWidget::refreshAppearance()
 {
+  // Guard against re-entrant palette/style change events triggered while we
+  // update QApplication or widget stylesheets below.
   if (applying_theme_) {
     return;
   }
@@ -969,6 +978,8 @@ void SkyviewWidget::onGpsStatusMsg(const gps_msgs::msg::GPSStatus::ConstSharedPt
 
 void SkyviewWidget::ingestSnapshot(SkyviewSnapshot snapshot)
 {
+  // Snapshot ingestion may be called from an rclcpp executor thread; hand off
+  // to the Qt GUI thread via mutex-protected staging drained by ui_timer_.
   std::lock_guard<std::mutex> lock(mutex_);
   const double received = snapshot.received_monotonic;
   latest_snapshot_ = std::move(snapshot);
@@ -1268,6 +1279,8 @@ void SkyviewWidget::onTableSelectionChanged()
   if (updating_table_selection_) {
     return;
   }
+  // Always read PRN from column 0 regardless of which cell in the row was
+  // clicked, since other columns store their own sort keys in Qt::UserRole.
   const QList<QTableWidgetItem *> selected = sat_table_->selectedItems();
   std::optional<int32_t> prn;
   if (!selected.isEmpty()) {

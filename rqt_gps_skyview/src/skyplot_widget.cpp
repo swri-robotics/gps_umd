@@ -170,6 +170,8 @@ constexpr double kLegendSwatchCornerRadius = 2.0;
 constexpr double kLegendMinSwatch = 8.0;
 constexpr double kLegendSwatchAscentScale = 0.85;
 
+// Qt 6 deprecated QMouseEvent::pos()/globalPos() in favor of floating-point
+// position()/globalPosition(); wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
 QPointF mouse_local_pos(const QMouseEvent * event)
 {
 #if defined(QT_VERSION) && QT_VERSION >= 0x060000
@@ -323,6 +325,8 @@ SkyplotWidget::PlotGeometry SkyplotWidget::plotGeometry() const
   return geom;
 }
 
+// Walk markers in reverse paint order so clicking overlapping satellites hits
+// whichever marker was drawn on top (hovered > selected > used > higher PRN).
 std::optional<SatelliteInfo> SkyplotWidget::hitTest(double x, double y) const
 {
   for (auto it = marker_positions_.rbegin(); it != marker_positions_.rend(); ++it) {
@@ -618,6 +622,8 @@ void SkyplotWidget::drawSatellites(
     geom.radius * kMarkerRadiusRatio, min_marker_r, max_marker_r);
   painter.setFont(marker_font);
 
+  // Draw low-priority markers first so hovered, selected, and fix-used
+  // satellites always render cleanly on top when markers overlap.
   std::vector<SatelliteInfo> ordered = satellites;
   auto draw_priority = [this](const SatelliteInfo & sat) {
       return std::make_tuple(
@@ -703,6 +709,7 @@ void SkyplotWidget::drawLegend(
   const SurfaceColors & colors,
   bool dark) const
 {
+  // Hide corner legends when the widget is too small to avoid obscuring the plot.
   const QFont legend_font = scaled_font(font(), kLegendFontScale);
   const QFontMetricsF metrics(legend_font);
   const double row_h = std::max(kMinLegendRowHeight, metrics.height() + kLegendRowPad);

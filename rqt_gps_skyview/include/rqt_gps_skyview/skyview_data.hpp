@@ -26,6 +26,10 @@
 //
 // *****************************************************************************
 
+/// @file skyview_data.hpp
+/// @brief Pure-C++ GNSS satellite data model, message parsers, polar projection,
+///        and bounded sky-trail history used by rqt_gps_skyview widgets.
+
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_DATA_HPP_
 #define RQT_GPS_SKYVIEW__SKYVIEW_DATA_HPP_
 
@@ -44,20 +48,25 @@
 namespace rqt_gps_skyview
 {
 
+/// ROS 2 type name for gps_msgs/msg/GPSFix topics.
 inline constexpr const char * kGpsFixMsgType = "gps_msgs/msg/GPSFix";
+
+/// ROS 2 type name for gps_msgs/msg/GPSStatus topics.
 inline constexpr const char * kGpsStatusMsgType = "gps_msgs/msg/GPSStatus";
 
+/// Strategy used to color satellite markers, SNR bars, and table values.
 enum class ColorMode
 {
-  Snr,
-  Constellation
+  Snr,            ///< Color by C/N0 signal-to-noise ratio quality band.
+  Constellation   ///< Color by inferred GNSS constellation (GPS, GLONASS, etc.).
 };
 
+/// Lightweight sRGB color triplet (0-255 per channel) decoupled from Qt.
 struct RgbColor
 {
-  int r{0};
-  int g{0};
-  int b{0};
+  int r{0};  ///< Red channel (0-255).
+  int g{0};  ///< Green channel (0-255).
+  int b{0};  ///< Blue channel (0-255).
 
   constexpr bool operator==(const RgbColor & other) const noexcept
   {
@@ -77,56 +86,83 @@ inline constexpr RgbColor kSnrColorFair{227, 152, 42};     // 20 - 29 dB
 inline constexpr RgbColor kSnrColorGood{123, 184, 50};     // 30 - 39 dB
 inline constexpr RgbColor kSnrColorStrong{47, 191, 74};    // >= 40 dB (Mapviz #2fbf4a)
 
+/// Normalized state for a single visible GNSS satellite.
 struct SatelliteInfo
 {
-  int32_t prn{0};
-  std::optional<int32_t> elevation;
-  std::optional<int32_t> azimuth;
-  std::optional<int32_t> snr;
-  bool used{false};
-  std::string constellation;
+  int32_t prn{0};                     ///< Satellite PRN identifier from GPSStatus.
+  std::optional<int32_t> elevation;   ///< Elevation above horizon in degrees [0, 90].
+  std::optional<int32_t> azimuth;     ///< Azimuth clockwise from North in degrees [0, 359].
+  std::optional<int32_t> snr;         ///< Carrier-to-noise density ratio (dB-Hz), >= 0.
+  bool used{false};                   ///< True when satellite is used in the navigation fix.
+  std::string constellation;          ///< Inferred constellation name (e.g. "GPS", "Galileo").
 
+  /// @return True when both elevation and azimuth are valid for polar skyplot rendering.
   bool has_position() const noexcept
   {
     return elevation.has_value() && azimuth.has_value();
   }
 };
 
+/// Immutable snapshot extracted from a single GPSFix or GPSStatus message.
 struct SkyviewSnapshot
 {
-  std::string source_type;
-  double stamp_sec{0.0};
-  std::string frame_id;
-  int16_t fix_status{0};
-  std::string fix_status_label;
-  std::string fix_status_level;
-  int satellites_used{0};
-  int satellites_visible{0};
-  std::vector<SatelliteInfo> satellites;
-  double received_monotonic{0.0};
-  std::optional<double> latitude;
-  std::optional<double> longitude;
-  std::optional<double> altitude;
-  std::optional<double> hdop;
-  std::optional<double> vdop;
-  std::optional<double> pdop;
+  std::string source_type;            ///< "GPSFix" or "GPSStatus".
+  double stamp_sec{0.0};              ///< ROS message header timestamp in seconds.
+  std::string frame_id;               ///< ROS message header frame_id.
+  int16_t fix_status{0};              ///< Raw GPSStatus::status enum code.
+  std::string fix_status_label;       ///< Human-readable fix status label (e.g. "RTK Fixed").
+  std::string fix_status_level;       ///< Severity bucket for badge styling ("none", "good", ...).
+  int satellites_used{0};             ///< Number of satellites used in the fix.
+  int satellites_visible{0};          ///< Number of visible satellites reported.
+  std::vector<SatelliteInfo> satellites;  ///< Per-satellite telemetry entries.
+  double received_monotonic{0.0};     ///< Local steady-clock receipt time in seconds.
+  std::optional<double> latitude;     ///< Latitude in degrees (GPSFix only, finite).
+  std::optional<double> longitude;    ///< Longitude in degrees (GPSFix only, finite).
+  std::optional<double> altitude;     ///< Altitude in meters (GPSFix only, finite).
+  std::optional<double> hdop;         ///< Horizontal DOP (GPSFix only, > 0).
+  std::optional<double> vdop;         ///< Vertical DOP (GPSFix only, > 0).
+  std::optional<double> pdop;         ///< Position DOP (GPSFix only, > 0).
 };
 
+/// @return True when @p msg_type is a supported GPSFix or GPSStatus ROS 2 message type.
 bool is_supported_msg_type(const std::string & msg_type);
 
+/// Serialize a ColorMode to its settings key string ("snr" or "constellation").
 std::string color_mode_to_string(ColorMode mode);
+
+/// Parse a settings string into a ColorMode, defaulting to ColorMode::Snr.
 ColorMode color_mode_from_string(const std::string & value);
 
+/// @return Current steady-clock timestamp in seconds for rate and message-age tracking.
 double monotonic_seconds();
 
+/// Infer a GNSS constellation name from a GPSd / NMEA 0183 PRN number.
+///
+/// Because gps_msgs/GPSStatus carries integer PRNs without a separate GNSS ID
+/// field, this maps conventional NMEA/GPSd PRN bands to constellation names.
 std::string infer_constellation(int32_t prn);
+
+/// @return Display RGB color for a constellation name (falls back to "Unknown" gray).
 RgbColor constellation_rgb(const std::string & constellation);
+
+/// @return Display RGB color for an optional C/N0 SNR value in dB-Hz.
 RgbColor snr_to_rgb(std::optional<int32_t> snr);
+
+/// @return Display RGB color for @p sat under the active @p color_mode.
 RgbColor satellite_rgb(const SatelliteInfo & sat, ColorMode color_mode = ColorMode::Snr);
 
+/// @return Human-readable label for a gps_msgs/GPSStatus status code.
 std::string fix_status_label(int16_t status);
+
+/// @return Badge severity bucket ("none", "warn", "good", "augmented", or "rtk").
 std::string fix_status_level(int16_t status);
 
+/// Project (elevation, azimuth) in degrees onto 2D skyplot pixel coordinates.
+///
+/// Uses an equidistant polar projection:
+/// - 90 deg elevation (zenith) maps to (@p center_x, @p center_y).
+/// - 0 deg elevation (horizon) maps to distance @p radius from the center.
+/// - 0 deg azimuth is North (up), increasing clockwise (90 deg East = right).
 std::pair<double, double> polar_to_xy(
   double elevation_deg,
   double azimuth_deg,
@@ -134,26 +170,48 @@ std::pair<double, double> polar_to_xy(
   double center_y,
   double radius);
 
+/// Convert a gps_msgs/msg/GPSStatus message into a normalized SkyviewSnapshot.
+///
+/// @param msg Incoming GPSStatus message.
+/// @param received_monotonic Optional steady-clock timestamp override (for tests).
 SkyviewSnapshot snapshot_from_gps_status(
   const gps_msgs::msg::GPSStatus & msg,
   std::optional<double> received_monotonic = std::nullopt);
 
+/// Convert a gps_msgs/msg/GPSFix message into a normalized SkyviewSnapshot.
+///
+/// Populates position and DOP fields when finite (and > 0 for DOPs), and inherits
+/// satellite details from @c msg.status.
+///
+/// @param msg Incoming GPSFix message.
+/// @param received_monotonic Optional steady-clock timestamp override (for tests).
 SkyviewSnapshot snapshot_from_gps_fix(
   const gps_msgs::msg::GPSFix & msg,
   std::optional<double> received_monotonic = std::nullopt);
 
+/// Default maximum number of historical sky-track samples retained per satellite PRN.
 inline constexpr std::size_t kDefaultMaxTrailPoints = 120;
 
+/// Bounded per-PRN sky path tracker for optional satellite motion trails.
 class TrailHistory
 {
 public:
+  /// (elevation_deg, azimuth_deg) sample in integer degrees.
   using TrailPoint = std::pair<int32_t, int32_t>;
+
+  /// Copyable map from satellite PRN to its ordered historical trail points.
   using TrailMap = std::map<int32_t, std::vector<TrailPoint>>;
 
+  /// @param max_points Maximum samples kept per PRN (clamped to at least 2).
   explicit TrailHistory(std::size_t max_points = kDefaultMaxTrailPoints);
 
+  /// Append valid satellite positions from @p snapshot, skipping consecutive duplicates.
   void record(const SkyviewSnapshot & snapshot);
+
+  /// Remove all recorded satellite trails.
   void clear();
+
+  /// @return Snapshot copy of all recorded trails keyed by PRN.
   TrailMap trails() const;
 
 private:

@@ -46,6 +46,7 @@ namespace rqt_gps_skyview
 namespace
 {
 
+// ITU-R BT.601 perceived luminance weights and dark-text cutoff (0-255 scale).
 constexpr double kLumaRed = 0.299;
 constexpr double kLumaGreen = 0.587;
 constexpr double kLumaBlue = 0.114;
@@ -109,6 +110,8 @@ constexpr double kBadgeRadiusScale = 0.24;
 constexpr double kTableSnrDarkMix = 0.22;
 constexpr double kTableSnrLightMix = 0.24;
 
+// Snapshot the unmodified desktop palette before standalone mode installs its
+// own QPalette on QApplication, so System mode can still infer OS dark/light.
 std::optional<QPalette> & desktop_palette_storage()
 {
   static std::optional<QPalette> storage;
@@ -202,6 +205,8 @@ bool system_prefers_dark()
   return is_dark_palette(base);
 }
 
+// Build a complete QPalette (active + disabled groups) matching Mapviz's light
+// and dark themes so native Qt controls harmonize with custom-painted widgets.
 QPalette mapviz_palette(bool dark)
 {
   QColor window;

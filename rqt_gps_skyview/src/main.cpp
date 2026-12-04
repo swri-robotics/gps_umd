@@ -64,6 +64,8 @@ constexpr int kDefaultWindowHeight = 560;
 constexpr int kRosOkCheckIntervalMs = 200;
 constexpr std::size_t kSignalReadBufSize = 16;
 
+// Self-pipe used to bridge POSIX SIGINT/SIGTERM handlers (which may only call
+// async-signal-safe functions like write()) into Qt's main event loop.
 int g_signal_pipe[2] = {-1, -1};
 
 void handle_posix_signal(int signum)
@@ -146,6 +148,8 @@ int main(int argc, char ** argv)
 #endif
   }
 
+  // Spin the rclcpp node on a dedicated background thread so subscription
+  // callbacks run immediately without polling jitter on the Qt GUI thread.
   auto node = rclcpp::Node::make_shared("rqt_gps_skyview");
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
@@ -178,6 +182,8 @@ int main(int argc, char ** argv)
 
   const int exit_code = app.exec();
 
+  // Persist settings and stop Qt timers/subscriptions before cancelling the
+  // executor thread and shutting down rclcpp.
   ros_ok_timer.stop();
   settings.setValue(QStringLiteral("window_geometry"), window.saveGeometry());
   widget->saveSettings(settings);

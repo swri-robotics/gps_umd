@@ -26,6 +26,9 @@
 //
 // *****************************************************************************
 
+/// @file snr_chart_widget.hpp
+/// @brief Interactive vertical C/N0 (SNR) bar chart widget for visible GNSS satellites.
+
 #ifndef RQT_GPS_SKYVIEW__SNR_CHART_WIDGET_HPP_
 #define RQT_GPS_SKYVIEW__SNR_CHART_WIDGET_HPP_
 
@@ -48,6 +51,11 @@
 namespace rqt_gps_skyview
 {
 
+/// Vertical bar chart displaying per-satellite SNR (dB-Hz) sorted by PRN.
+///
+/// Auto-scales its vertical ceiling above 50 dB-Hz in 10 dB steps, renders solid bars
+/// for satellites used in the fix and hatched bars for visible-only satellites, and
+/// synchronizes hover/selection with the skyplot and satellite table.
 class SnrChartWidget : public QWidget
 {
   Q_OBJECT
@@ -55,21 +63,38 @@ class SnrChartWidget : public QWidget
 public:
   explicit SnrChartWidget(QWidget * parent = nullptr);
 
+  /// @return Font-scaled minimum widget size.
   QSize minimumSizeHint() const override;
+
+  /// @return Font-scaled preferred widget size.
   QSize sizeHint() const override;
 
+  /// Recompute size hints and repaint after a theme, font, or DPI change.
   void refreshAppearance();
 
+  /// Update the displayed satellite snapshot (or clear when std::nullopt).
   void setSnapshot(const std::optional<SkyviewSnapshot> & snapshot);
+
+  /// Set bar coloring mode (SNR quality bands or GNSS constellation).
   void setColorMode(ColorMode mode);
+
+  /// Highlight the bar for @p prn, or clear the selection when std::nullopt.
   void setSelectedPrn(std::optional<int32_t> prn);
+
+  /// Override the widget's rendering palette, or pass std::nullopt to follow palette().
   void setThemePalette(const std::optional<QPalette> & palette);
 
+  /// @return Currently highlighted satellite PRN, if any.
   std::optional<int32_t> selectedPrn() const noexcept {return selected_prn_;}
+
+  /// @return True when the effective rendering palette is dark.
   bool isDarkTheme() const;
+
+  /// @return Number of satellite bars rendered in the last paint pass.
   std::size_t barCount() const noexcept {return bar_hitboxes_.size();}
 
 signals:
+  /// Emitted when the user clicks a satellite bar (has_selection=true) or empty space.
   void satelliteSelected(bool has_selection, int prn);
 
 protected:

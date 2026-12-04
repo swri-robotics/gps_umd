@@ -126,6 +126,9 @@ double header_stamp_sec(const std_msgs::msg::Header & header)
          static_cast<double>(header.stamp.nanosec) * kNanosecToSec;
 }
 
+// Normalize raw GPSStatus arrays into SatelliteInfo entries. Arrays may be
+// shorter than satellite_visible_prn on some receivers; missing or out-of-range
+// fields are stored as std::nullopt rather than sentinel integers.
 std::vector<SatelliteInfo> parse_satellites(const gps_msgs::msg::GPSStatus & status)
 {
   const std::unordered_set<int32_t> used_prns(
@@ -346,6 +349,8 @@ SkyviewSnapshot snapshot_from_gps_status(
   snapshot.fix_status_level = fix_status_level(msg.status);
   snapshot.satellites = parse_satellites(msg);
 
+  // Some receivers populate the PRN vectors while leaving the summary counts
+  // at zero; fall back to the vector sizes when that happens.
   int used_count = static_cast<int>(msg.satellites_used);
   if (used_count == 0 && !msg.satellite_used_prn.empty()) {
     used_count = static_cast<int>(msg.satellite_used_prn.size());
@@ -367,6 +372,8 @@ SkyviewSnapshot snapshot_from_gps_fix(
 {
   SkyviewSnapshot snapshot = snapshot_from_gps_status(msg.status, received_monotonic);
   snapshot.source_type = "GPSFix";
+  // Prefer the outer GPSFix header stamp/frame_id when populated, falling back
+  // to the nested GPSStatus header otherwise.
   const double stamp_sec = header_stamp_sec(msg.header);
   if (stamp_sec != 0.0) {
     snapshot.stamp_sec = stamp_sec;

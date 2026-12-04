@@ -26,6 +26,9 @@
 //
 // *****************************************************************************
 
+/// @file skyplot_widget.hpp
+/// @brief Interactive polar GNSS skyplot widget rendered with QPainter.
+
 #ifndef RQT_GPS_SKYVIEW__SKYPLOT_WIDGET_HPP_
 #define RQT_GPS_SKYVIEW__SKYPLOT_WIDGET_HPP_
 
@@ -50,6 +53,12 @@
 namespace rqt_gps_skyview
 {
 
+/// Polar skyplot displaying GNSS satellite elevation, azimuth, fix usage, and sky trails.
+///
+/// Renders an equidistant polar projection (90 deg zenith at center, 0 deg horizon at
+/// the outer ring, North up, azimuth clockwise). Filled markers represent satellites
+/// used in the navigation fix; outlined markers represent visible-only satellites.
+/// Hovering shows a satellite tooltip and left-clicking emits satelliteSelected().
 class SkyplotWidget : public QWidget
 {
   Q_OBJECT
@@ -57,25 +66,46 @@ class SkyplotWidget : public QWidget
 public:
   explicit SkyplotWidget(QWidget * parent = nullptr);
 
+  /// @return Font-scaled minimum square widget size.
   QSize minimumSizeHint() const override;
+
+  /// @return Font-scaled preferred square widget size.
   QSize sizeHint() const override;
 
+  /// Recompute size hints and repaint after a theme, font, or DPI change.
   void refreshAppearance();
 
+  /// Update the displayed snapshot and optionally replace the recorded sky-trail map.
   void setSnapshot(
     const std::optional<SkyviewSnapshot> & snapshot,
     const std::optional<TrailHistory::TrailMap> & trails = std::nullopt);
+
+  /// Set the centered placeholder text shown when no snapshot is available.
   void setStatusMessage(const QString & message);
+
+  /// Toggle rendering of historical satellite sky tracks.
   void setShowTrails(bool enabled);
+
+  /// Set marker and legend coloring mode (SNR quality bands or GNSS constellation).
   void setColorMode(ColorMode mode);
+
+  /// Highlight a specific satellite PRN, or clear the selection when std::nullopt.
   void setSelectedPrn(std::optional<int32_t> prn);
+
+  /// Override the widget's rendering palette, or pass std::nullopt to follow palette().
   void setThemePalette(const std::optional<QPalette> & palette);
 
+  /// @return Currently highlighted satellite PRN, if any.
   std::optional<int32_t> selectedPrn() const noexcept {return selected_prn_;}
+
+  /// @return True when the effective rendering palette is dark.
   bool isDarkTheme() const;
+
+  /// @return Number of satellite markers rendered in the last paint pass.
   std::size_t markerCount() const noexcept {return marker_positions_.size();}
 
 signals:
+  /// Emitted when the user clicks a satellite marker (has_selection=true) or empty space.
   void satelliteSelected(bool has_selection, int prn);
 
 protected:

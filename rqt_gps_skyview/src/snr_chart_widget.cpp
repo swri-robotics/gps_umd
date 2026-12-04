@@ -424,10 +424,10 @@ void SnrChartWidget::paintEvent(QPaintEvent * event)
 
     if (is_active) {
       painter.setPen(Qt::NoPen);
-      painter.setBrush(
-        QBrush(QColor(
-          highlight_color.red(), highlight_color.green(), highlight_color.blue(),
-          kActiveSlotAlpha)));
+      const QColor active_slot_color(
+        highlight_color.red(), highlight_color.green(), highlight_color.blue(),
+        kActiveSlotAlpha);
+      painter.setBrush(QBrush(active_slot_color));
       painter.drawRect(
         QRectF(
           slot_x + kActiveSlotInset,

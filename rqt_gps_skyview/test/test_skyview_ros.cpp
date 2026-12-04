@@ -159,8 +159,8 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixAndGpsStatus)
   const bool received_fix = spinUntil(
     [&]() {
       widget.pollUiUpdate();
-      return widget.displayedSnapshot().has_value() &&
-             widget.displayedSnapshot()->source_type == "GPSFix";
+      const auto & snapshot = widget.displayedSnapshot();
+      return snapshot.has_value() && snapshot->source_type == "GPSFix";
     },
     5.0,
     [&]() {fix_pub->publish(fix_msg);});
@@ -183,8 +183,8 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixAndGpsStatus)
   const bool received_status = spinUntil(
     [&]() {
       widget.pollUiUpdate();
-      return widget.displayedSnapshot().has_value() &&
-             widget.displayedSnapshot()->source_type == "GPSStatus";
+      const auto & snapshot = widget.displayedSnapshot();
+      return snapshot.has_value() && snapshot->source_type == "GPSStatus";
     },
     5.0,
     [&]() {status_pub->publish(status_msg);});

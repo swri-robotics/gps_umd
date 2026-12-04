@@ -758,9 +758,8 @@ void SkyplotWidget::drawLegend(
     QStringLiteral("Used"));
 
   const double cy1 = cy0 + row_h;
-  painter.setPen(
-    QPen(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b),
-      kLegendVisibleDotBorderWidth, Qt::SolidLine));
+  const QColor legend_sample_color(sample_rgb.r, sample_rgb.g, sample_rgb.b);
+  painter.setPen(QPen(legend_sample_color, kLegendVisibleDotBorderWidth, Qt::SolidLine));
   painter.setBrush(
     QBrush(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b, kUnusedFillLightAlpha)));
   painter.drawEllipse(QPointF(x0 + dot_r, cy1), dot_r, dot_r);

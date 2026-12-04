@@ -59,6 +59,11 @@
 namespace
 {
 
+constexpr int kDefaultWindowWidth = 960;
+constexpr int kDefaultWindowHeight = 560;
+constexpr int kRosOkCheckIntervalMs = 200;
+constexpr std::size_t kSignalReadBufSize = 16;
+
 int g_signal_pipe[2] = {-1, -1};
 
 void handle_posix_signal(int signum)
@@ -129,7 +134,7 @@ int main(int argc, char ** argv)
     QObject::connect(
       signal_notifier.get(), &QSocketNotifier::activated,
       &app, [&app]() {
-        char buf[16];
+        char buf[kSignalReadBufSize];
         while (::read(g_signal_pipe[0], buf, sizeof(buf)) > 0) {
         }
         app.quit();
@@ -151,7 +156,7 @@ int main(int argc, char ** argv)
 
   auto * widget = new rqt_gps_skyview::SkyviewWidget(node, initial_topic, true, &window);
   window.setCentralWidget(widget);
-  window.resize(960, 560);
+  window.resize(kDefaultWindowWidth, kDefaultWindowHeight);
 
   QSettings settings;
   const QByteArray geometry = settings.value(QStringLiteral("window_geometry")).toByteArray();
@@ -162,7 +167,7 @@ int main(int argc, char ** argv)
   window.show();
 
   QTimer ros_ok_timer;
-  ros_ok_timer.setInterval(200);
+  ros_ok_timer.setInterval(kRosOkCheckIntervalMs);
   QObject::connect(
     &ros_ok_timer, &QTimer::timeout, &app, [&app]() {
       if (!rclcpp::ok()) {

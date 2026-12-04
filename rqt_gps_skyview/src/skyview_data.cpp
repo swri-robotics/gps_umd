@@ -41,6 +41,45 @@ namespace rqt_gps_skyview
 namespace
 {
 
+constexpr double kDegToRad = M_PI / 180.0;
+constexpr double kNanosecToSec = 1e-9;
+
+constexpr int32_t kMinElevationDeg = 0;
+constexpr int32_t kMaxElevationDeg = 90;
+constexpr int32_t kMinAzimuthDeg = 0;
+constexpr int32_t kMaxAzimuthDeg = 360;
+
+constexpr int32_t kSnrWeakMax = 20;
+constexpr int32_t kSnrFairMax = 30;
+constexpr int32_t kSnrGoodMax = 40;
+
+// Conventional NMEA 0183 / GPSd PRN ranges.
+constexpr int32_t kGpsPrnMin = 1;
+constexpr int32_t kGpsPrnMax = 32;
+constexpr int32_t kSbasLowPrnMin = 33;
+constexpr int32_t kSbasLowPrnMax = 64;
+constexpr int32_t kGlonassPrnMin = 65;
+constexpr int32_t kGlonassPrnMax = 96;
+constexpr int32_t kSbasHighPrnMin = 120;
+constexpr int32_t kSbasHighPrnMax = 158;
+constexpr int32_t kQzssPrnMin = 193;
+constexpr int32_t kQzssPrnMax = 200;
+constexpr int32_t kBeidouLowPrnMin = 201;
+constexpr int32_t kBeidouLowPrnMax = 263;
+constexpr int32_t kGalileoPrnMin = 301;
+constexpr int32_t kGalileoPrnMax = 336;
+constexpr int32_t kBeidouHighPrnMin = 401;
+constexpr int32_t kBeidouHighPrnMax = 463;
+
+constexpr RgbColor kConstellationGps{47, 111, 222};
+constexpr RgbColor kConstellationGlonass{229, 72, 77};
+constexpr RgbColor kConstellationGalileo{142, 92, 230};
+constexpr RgbColor kConstellationBeidou{227, 148, 42};
+constexpr RgbColor kConstellationSbas{26, 166, 148};
+constexpr RgbColor kConstellationQzss{227, 179, 65};
+constexpr RgbColor kConstellationUnknown{128, 136, 149};
+
+constexpr std::size_t kMinTrailPoints = 2;
 std::optional<double> finite_or_none(double value)
 {
   if (std::isfinite(value)) {
@@ -59,7 +98,7 @@ std::optional<double> positive_finite_or_none(double value)
 
 std::optional<int32_t> valid_elevation(int32_t value)
 {
-  if (value >= 0 && value <= 90) {
+  if (value >= kMinElevationDeg && value <= kMaxElevationDeg) {
     return value;
   }
   return std::nullopt;
@@ -67,8 +106,8 @@ std::optional<int32_t> valid_elevation(int32_t value)
 
 std::optional<int32_t> valid_azimuth(int32_t value)
 {
-  if (value >= 0 && value <= 360) {
-    return value % 360;
+  if (value >= kMinAzimuthDeg && value <= kMaxAzimuthDeg) {
+    return value % kMaxAzimuthDeg;
   }
   return std::nullopt;
 }
@@ -84,7 +123,7 @@ std::optional<int32_t> valid_snr(int32_t value)
 double header_stamp_sec(const std_msgs::msg::Header & header)
 {
   return static_cast<double>(header.stamp.sec) +
-         static_cast<double>(header.stamp.nanosec) * 1e-9;
+         static_cast<double>(header.stamp.nanosec) * kNanosecToSec;
 }
 
 std::vector<SatelliteInfo> parse_satellites(const gps_msgs::msg::GPSStatus & status)
@@ -147,22 +186,26 @@ double monotonic_seconds()
 
 std::string infer_constellation(int32_t prn)
 {
-  if (prn >= 1 && prn <= 32) {
+  if (prn >= kGpsPrnMin && prn <= kGpsPrnMax) {
     return "GPS";
   }
-  if ((prn >= 33 && prn <= 64) || (prn >= 120 && prn <= 158)) {
+  if ((prn >= kSbasLowPrnMin && prn <= kSbasLowPrnMax) ||
+    (prn >= kSbasHighPrnMin && prn <= kSbasHighPrnMax))
+  {
     return "SBAS";
   }
-  if (prn >= 65 && prn <= 96) {
+  if (prn >= kGlonassPrnMin && prn <= kGlonassPrnMax) {
     return "GLONASS";
   }
-  if (prn >= 193 && prn <= 200) {
+  if (prn >= kQzssPrnMin && prn <= kQzssPrnMax) {
     return "QZSS";
   }
-  if ((prn >= 201 && prn <= 263) || (prn >= 401 && prn <= 463)) {
+  if ((prn >= kBeidouLowPrnMin && prn <= kBeidouLowPrnMax) ||
+    (prn >= kBeidouHighPrnMin && prn <= kBeidouHighPrnMax))
+  {
     return "BeiDou";
   }
-  if (prn >= 301 && prn <= 336) {
+  if (prn >= kGalileoPrnMin && prn <= kGalileoPrnMax) {
     return "Galileo";
   }
   return "Unknown";
@@ -171,24 +214,24 @@ std::string infer_constellation(int32_t prn)
 RgbColor constellation_rgb(const std::string & constellation)
 {
   if (constellation == "GPS") {
-    return {47, 111, 222};
+    return kConstellationGps;
   }
   if (constellation == "GLONASS") {
-    return {229, 72, 77};
+    return kConstellationGlonass;
   }
   if (constellation == "Galileo") {
-    return {142, 92, 230};
+    return kConstellationGalileo;
   }
   if (constellation == "BeiDou") {
-    return {227, 148, 42};
+    return kConstellationBeidou;
   }
   if (constellation == "SBAS") {
-    return {26, 166, 148};
+    return kConstellationSbas;
   }
   if (constellation == "QZSS") {
-    return {227, 179, 65};
+    return kConstellationQzss;
   }
-  return {128, 136, 149};
+  return kConstellationUnknown;
 }
 
 RgbColor snr_to_rgb(std::optional<int32_t> snr)
@@ -196,13 +239,13 @@ RgbColor snr_to_rgb(std::optional<int32_t> snr)
   if (!snr.has_value() || *snr <= 0) {
     return kSnrColorNone;
   }
-  if (*snr < 20) {
+  if (*snr < kSnrWeakMax) {
     return kSnrColorWeak;
   }
-  if (*snr < 30) {
+  if (*snr < kSnrFairMax) {
     return kSnrColorFair;
   }
-  if (*snr < 40) {
+  if (*snr < kSnrGoodMax) {
     return kSnrColorGood;
   }
   return kSnrColorStrong;
@@ -278,9 +321,13 @@ std::pair<double, double> polar_to_xy(
   double center_y,
   double radius)
 {
-  const double clamped_el = std::clamp(elevation_deg, 0.0, 90.0);
-  const double r = radius * (90.0 - clamped_el) / 90.0;
-  const double theta = azimuth_deg * (M_PI / 180.0);
+  const double clamped_el = std::clamp(
+    elevation_deg,
+    static_cast<double>(kMinElevationDeg),
+    static_cast<double>(kMaxElevationDeg));
+  const double max_el = static_cast<double>(kMaxElevationDeg);
+  const double r = radius * (max_el - clamped_el) / max_el;
+  const double theta = azimuth_deg * kDegToRad;
   const double x = center_x + r * std::sin(theta);
   const double y = center_y - r * std::cos(theta);
   return {x, y};
@@ -337,7 +384,7 @@ SkyviewSnapshot snapshot_from_gps_fix(
 }
 
 TrailHistory::TrailHistory(std::size_t max_points)
-: max_points_(std::max<std::size_t>(2, max_points))
+: max_points_(std::max(kMinTrailPoints, max_points))
 {
 }
 

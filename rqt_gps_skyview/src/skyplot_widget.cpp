@@ -44,6 +44,7 @@
 #include <QtWidgets/QToolTip>
 
 #include <algorithm>
+#include <array>
 #include <chrono>  // IWYU pragma: keep
 #include <cmath>
 #include <initializer_list>
@@ -60,6 +61,114 @@ namespace rqt_gps_skyview
 
 namespace
 {
+
+constexpr double kDegToRad = M_PI / 180.0;
+
+constexpr double kMinEm = 12.0;
+constexpr double kMinHintSide = 220.0;
+constexpr double kMinHintEmScale = 15.0;
+constexpr double kPrefHintSide = 360.0;
+constexpr double kPrefHintEmScale = 26.0;
+
+constexpr double kDegreeFontScale = 0.82;
+constexpr double kMarkerFontScale = 0.82;
+constexpr double kLegendFontScale = 0.82;
+
+constexpr double kDegreeLabelPad = 4.0;
+constexpr double kMinMargin = 28.0;
+constexpr double kMarginLabelPad = 14.0;
+constexpr double kMinUsableSize = 40.0;
+constexpr double kMinLabelOffset = 14.0;
+constexpr double kLabelOffsetMarginFactor = 0.5;
+constexpr double kHitTestPad = 4.0;
+
+constexpr double kCardDarkMix = 0.045;
+constexpr double kMutedTextMix = 0.40;
+constexpr double kBorderDarkMix = 0.22;
+constexpr double kBorderLightMix = 0.18;
+constexpr double kBorderStrongDarkMix = 0.38;
+constexpr double kBorderStrongLightMix = 0.34;
+constexpr double kGridDarkMix = 0.16;
+constexpr double kGridLightMix = 0.14;
+constexpr double kGridStrongDarkMix = 0.28;
+constexpr double kGridStrongLightMix = 0.26;
+
+constexpr double kMaxElevationDeg = 90.0;
+constexpr std::array<int, 2> kElevationRingAnglesDeg = {30, 60};
+constexpr int kFullCircleDeg = 360;
+constexpr int kAzimuthStepDeg = 30;
+constexpr int kCardinalStepDeg = 90;
+constexpr int kCardinalEastDeg = 90;
+constexpr int kCardinalSouthDeg = 180;
+constexpr int kCardinalWestDeg = 270;
+constexpr double kElevLabelAzimuthDeg = 45.0;
+constexpr double kOuterRingWidth = 1.6;
+constexpr double kCardinalLineWidth = 1.1;
+constexpr double kSpokeLineWidth = 0.8;
+constexpr double kElevRingWidth = 1.0;
+constexpr double kZenithDotRadius = 2.5;
+constexpr double kElevLabelWidthPad = 6.0;
+constexpr double kElevLabelHeightPad = 2.0;
+constexpr double kCardinalLabelWidthPad = 10.0;
+constexpr double kCardinalLabelHeightPad = 4.0;
+constexpr double kDegreeLabelWidthPad = 6.0;
+constexpr double kDegreeLabelHeightPad = 2.0;
+constexpr double kMinDegreeLabelRadius = 90.0;
+constexpr double kMinDegreeRadiusWidthFactor = 2.4;
+
+constexpr std::size_t kTrailMinPoints = 2;
+constexpr int kTrailSelectedAlpha = 200;
+constexpr int kTrailDarkAlpha = 125;
+constexpr int kTrailLightAlpha = 130;
+constexpr double kTrailSelectedWidth = 2.4;
+constexpr double kTrailDefaultWidth = 1.5;
+
+constexpr double kMinBaseEm = 10.0;
+constexpr double kMinMarkerRadius = 10.5;
+constexpr double kMarkerLabelPad = 3.0;
+constexpr double kMaxMarkerEmScale = 1.15;
+constexpr double kMaxMarkerRadiusRatio = 0.14;
+constexpr double kMarkerRadiusRatio = 0.085;
+constexpr double kSelectionRingPad = 3.8;
+constexpr double kSelectionRingWidth = 2.6;
+constexpr double kUsedBorderWidth = 1.6;
+constexpr double kUnusedBorderWidth = 2.2;
+constexpr double kMarkerTextExtraHalfWidth = 2.0;
+constexpr int kUnusedFillDarkAlpha = 55;
+constexpr int kUnusedFillLightAlpha = 45;
+
+constexpr double kMinOverlayBoxHeight = 48.0;
+constexpr double kOverlayBoxLines = 3.0;
+constexpr double kOverlayWidthRadiusFactor = 1.7;
+constexpr double kOverlayHalfWidthFactor = 0.85;
+
+constexpr double kMinLegendRowHeight = 14.0;
+constexpr double kLegendRowPad = 2.0;
+constexpr double kLegendMinWidthRows = 16.0;
+constexpr double kLegendMinHeightRows = 14.0;
+constexpr double kLegendOriginX = 8.0;
+constexpr double kLegendOriginY = 8.0;
+constexpr double kLegendMinDotRadius = 4.0;
+constexpr double kLegendDotAscentScale = 0.44;
+constexpr double kLegendTopPillRows = 2.0;
+constexpr double kLegendPillInnerGap = 8.0;
+constexpr double kLegendPillRightPad = 10.0;
+constexpr double kLegendPillHeightPad = 6.0;
+constexpr double kLegendPillOffsetX = 4.0;
+constexpr double kLegendPillOffsetY = 2.0;
+constexpr double kLegendIconTextGap = 5.0;
+constexpr double kLegendTextWidthPad = 4.0;
+constexpr double kLegendRowTopOffset = 1.0;
+constexpr double kLegendBottomMargin = 6.0;
+constexpr double kLegendBorderWidth = 1.0;
+constexpr double kLegendUsedDotBorderWidth = 1.2;
+constexpr double kLegendVisibleDotBorderWidth = 1.8;
+constexpr int kLegendDarkBgAlpha = 215;
+constexpr int kLegendLightBgAlpha = 225;
+constexpr double kLegendCornerRadius = 4.0;
+constexpr double kLegendSwatchCornerRadius = 2.0;
+constexpr double kLegendMinSwatch = 8.0;
+constexpr double kLegendSwatchAscentScale = 0.85;
 
 QPointF mouse_local_pos(const QMouseEvent * event)
 {
@@ -91,15 +200,15 @@ SkyplotWidget::SkyplotWidget(QWidget * parent)
 
 QSize SkyplotWidget::minimumSizeHint() const
 {
-  const double em = std::max(12.0, QFontMetricsF(font()).height());
-  const int side = static_cast<int>(std::lround(std::max(220.0, em * 15.0)));
+  const double em = std::max(kMinEm, QFontMetricsF(font()).height());
+  const int side = static_cast<int>(std::lround(std::max(kMinHintSide, em * kMinHintEmScale)));
   return QSize(side, side);
 }
 
 QSize SkyplotWidget::sizeHint() const
 {
-  const double em = std::max(12.0, QFontMetricsF(font()).height());
-  const int side = static_cast<int>(std::lround(std::max(360.0, em * 26.0)));
+  const double em = std::max(kMinEm, QFontMetricsF(font()).height());
+  const int side = static_cast<int>(std::lround(std::max(kPrefHintSide, em * kPrefHintEmScale)));
   return QSize(side, side);
 }
 
@@ -198,19 +307,19 @@ bool SkyplotWidget::isDarkTheme() const
 SkyplotWidget::PlotGeometry SkyplotWidget::plotGeometry() const
 {
   const QFontMetricsF cardinal_metrics(scaled_font(font(), 1.0, true));
-  const QFontMetricsF degree_metrics(scaled_font(font(), 0.82));
+  const QFontMetricsF degree_metrics(scaled_font(font(), kDegreeFontScale));
   const double label_pad = std::max(
     cardinal_metrics.height(),
-    degree_metrics.horizontalAdvance(QStringLiteral("330\u00b0")) * 0.5 + 4.0);
-  const double margin = std::max(28.0, label_pad + 14.0);
-  const double usable_w = std::max(40.0, static_cast<double>(width()) - 2.0 * margin);
-  const double usable_h = std::max(40.0, static_cast<double>(height()) - 2.0 * margin);
+    degree_metrics.horizontalAdvance(QStringLiteral("330\u00b0")) * 0.5 + kDegreeLabelPad);
+  const double margin = std::max(kMinMargin, label_pad + kMarginLabelPad);
+  const double usable_w = std::max(kMinUsableSize, static_cast<double>(width()) - 2.0 * margin);
+  const double usable_h = std::max(kMinUsableSize, static_cast<double>(height()) - 2.0 * margin);
 
   PlotGeometry geom;
   geom.radius = std::min(usable_w, usable_h) / 2.0;
   geom.cx = static_cast<double>(width()) / 2.0;
   geom.cy = static_cast<double>(height()) / 2.0;
-  geom.label_offset = std::max(14.0, margin * 0.5);
+  geom.label_offset = std::max(kMinLabelOffset, margin * kLabelOffsetMarginFactor);
   return geom;
 }
 
@@ -219,7 +328,7 @@ std::optional<SatelliteInfo> SkyplotWidget::hitTest(double x, double y) const
   for (auto it = marker_positions_.rbegin(); it != marker_positions_.rend(); ++it) {
     const double dx = x - it->x;
     const double dy = y - it->y;
-    const double hit_r = it->radius + 4.0;
+    const double hit_r = it->radius + kHitTestPad;
     if ((dx * dx + dy * dy) <= (hit_r * hit_r)) {
       return it->sat;
     }
@@ -280,17 +389,18 @@ SkyplotWidget::SurfaceColors SkyplotWidget::surfaceColors(const QPalette & palet
   const QColor text = palette.color(QPalette::Active, QPalette::WindowText);
   const QColor base = palette.color(QPalette::Active, QPalette::Base);
   const QColor accent = palette.color(QPalette::Active, QPalette::Highlight);
-  const QColor card = dark ? mix_color(window, text, 0.045) : base;
+  const QColor card = dark ? mix_color(window, text, kCardDarkMix) : base;
 
   SurfaceColors colors;
   colors.card = card;
   colors.text = text;
-  colors.muted_text = mix_color(text, window, 0.40);
+  colors.muted_text = mix_color(text, window, kMutedTextMix);
   colors.accent = accent;
-  colors.border = mix_color(window, text, dark ? 0.22 : 0.18);
-  colors.border_strong = mix_color(window, text, dark ? 0.38 : 0.34);
-  colors.grid = mix_color(card, text, dark ? 0.16 : 0.14);
-  colors.grid_strong = mix_color(card, text, dark ? 0.28 : 0.26);
+  colors.border = mix_color(window, text, dark ? kBorderDarkMix : kBorderLightMix);
+  colors.border_strong = mix_color(
+    window, text, dark ? kBorderStrongDarkMix : kBorderStrongLightMix);
+  colors.grid = mix_color(card, text, dark ? kGridDarkMix : kGridLightMix);
+  colors.grid_strong = mix_color(card, text, dark ? kGridStrongDarkMix : kGridStrongLightMix);
   return colors;
 }
 
@@ -344,15 +454,15 @@ void SkyplotWidget::drawBackgroundAndGrid(
   const PlotGeometry & geom,
   const SurfaceColors & colors) const
 {
-  painter.setPen(QPen(colors.border_strong, 1.6, Qt::SolidLine));
+  painter.setPen(QPen(colors.border_strong, kOuterRingWidth, Qt::SolidLine));
   painter.setBrush(QBrush(colors.card));
   painter.drawEllipse(QPointF(geom.cx, geom.cy), geom.radius, geom.radius);
 
-  for (int az = 0; az < 360; az += 30) {
-    const bool is_cardinal = (az % 90 == 0);
+  for (int az = 0; az < kFullCircleDeg; az += kAzimuthStepDeg) {
+    const bool is_cardinal = (az % kCardinalStepDeg == 0);
     const QPen pen(
       is_cardinal ? colors.grid_strong : colors.grid,
-      is_cardinal ? 1.1 : 0.8,
+      is_cardinal ? kCardinalLineWidth : kSpokeLineWidth,
       is_cardinal ? Qt::SolidLine : Qt::DotLine);
     painter.setPen(pen);
     const auto [ex, ey] = polar_to_xy(0.0, static_cast<double>(az), geom.cx, geom.cy, geom.radius);
@@ -360,52 +470,55 @@ void SkyplotWidget::drawBackgroundAndGrid(
   }
 
   painter.setBrush(Qt::NoBrush);
-  for (double el : {30.0, 60.0}) {
-    const double r = geom.radius * (90.0 - el) / 90.0;
-    painter.setPen(QPen(colors.grid, 1.0, Qt::DashLine));
+  for (int el : kElevationRingAnglesDeg) {
+    const double r = geom.radius * (kMaxElevationDeg - static_cast<double>(el)) / kMaxElevationDeg;
+    painter.setPen(QPen(colors.grid, kElevRingWidth, Qt::DashLine));
     painter.drawEllipse(QPointF(geom.cx, geom.cy), r, r);
   }
 
   painter.setPen(Qt::NoPen);
   painter.setBrush(QBrush(colors.grid_strong));
-  painter.drawEllipse(QPointF(geom.cx, geom.cy), 2.5, 2.5);
+  painter.drawEllipse(QPointF(geom.cx, geom.cy), kZenithDotRadius, kZenithDotRadius);
 
-  const QFont el_font = scaled_font(font(), 0.82);
+  const QFont el_font = scaled_font(font(), kDegreeFontScale);
   const QFontMetricsF el_metrics(el_font);
-  const double el_w = el_metrics.horizontalAdvance(QStringLiteral("60\u00b0")) + 6.0;
-  const double el_h = el_metrics.height() + 2.0;
+  const double el_w = el_metrics.horizontalAdvance(QStringLiteral("60\u00b0")) + kElevLabelWidthPad;
+  const double el_h = el_metrics.height() + kElevLabelHeightPad;
   painter.setFont(el_font);
   painter.setPen(colors.muted_text);
-  for (int el : {30, 60}) {
+  for (int el : kElevationRingAnglesDeg) {
     const auto [lx, ly] = polar_to_xy(
-      static_cast<double>(el), 45.0, geom.cx, geom.cy, geom.radius);
+      static_cast<double>(el), kElevLabelAzimuthDeg, geom.cx, geom.cy, geom.radius);
     const QRectF rect(lx - el_w / 2.0, ly - el_h / 2.0, el_w, el_h);
     painter.drawText(rect, Qt::AlignCenter, QStringLiteral("%1\u00b0").arg(el));
   }
 
   const QFont cardinal_font = scaled_font(font(), 1.0, true);
   const QFontMetricsF cardinal_metrics(cardinal_font);
-  const double card_w = cardinal_metrics.horizontalAdvance(QStringLiteral("W")) + 10.0;
-  const double card_h = cardinal_metrics.height() + 4.0;
+  const double card_w =
+    cardinal_metrics.horizontalAdvance(QStringLiteral("W")) + kCardinalLabelWidthPad;
+  const double card_h = cardinal_metrics.height() + kCardinalLabelHeightPad;
 
-  const QFont degree_font = scaled_font(font(), 0.82);
+  const QFont degree_font = scaled_font(font(), kDegreeFontScale);
   const QFontMetricsF degree_metrics(degree_font);
-  const double deg_w = degree_metrics.horizontalAdvance(QStringLiteral("330\u00b0")) + 6.0;
-  const double deg_h = degree_metrics.height() + 2.0;
+  const double deg_w =
+    degree_metrics.horizontalAdvance(QStringLiteral("330\u00b0")) + kDegreeLabelWidthPad;
+  const double deg_h = degree_metrics.height() + kDegreeLabelHeightPad;
 
-  const double min_radius_for_degrees = std::max(90.0, deg_w * 2.4);
-  for (int az = 0; az < 360; az += 30) {
-    const double theta = static_cast<double>(az) * (M_PI / 180.0);
+  const double min_radius_for_degrees = std::max(
+    kMinDegreeLabelRadius, deg_w * kMinDegreeRadiusWidthFactor);
+  for (int az = 0; az < kFullCircleDeg; az += kAzimuthStepDeg) {
+    const double theta = static_cast<double>(az) * kDegToRad;
     const double lx = geom.cx + (geom.radius + geom.label_offset) * std::sin(theta);
     const double ly = geom.cy - (geom.radius + geom.label_offset) * std::cos(theta);
     QString cardinal;
     if (az == 0) {
       cardinal = QStringLiteral("N");
-    } else if (az == 90) {
+    } else if (az == kCardinalEastDeg) {
       cardinal = QStringLiteral("E");
-    } else if (az == 180) {
+    } else if (az == kCardinalSouthDeg) {
       cardinal = QStringLiteral("S");
-    } else if (az == 270) {
+    } else if (az == kCardinalWestDeg) {
       cardinal = QStringLiteral("W");
     }
 
@@ -443,7 +556,7 @@ void SkyplotWidget::drawTrails(
   for (const auto & entry : trails_) {
     const int32_t prn = entry.first;
     const auto & points = entry.second;
-    if (points.size() < 2) {
+    if (points.size() < kTrailMinPoints) {
       continue;
     }
 
@@ -457,8 +570,9 @@ void SkyplotWidget::drawTrails(
     }
 
     const bool is_selected = selected_prn_.has_value() && (*selected_prn_ == prn);
-    const int alpha = is_selected ? 200 : (dark ? 125 : 130);
-    const double pen_width = is_selected ? 2.4 : 1.5;
+    const int alpha = is_selected ?
+      kTrailSelectedAlpha : (dark ? kTrailDarkAlpha : kTrailLightAlpha);
+    const double pen_width = is_selected ? kTrailSelectedWidth : kTrailDefaultWidth;
     const QPen pen(
       QColor(rgb.r, rgb.g, rgb.b, alpha),
       pen_width,
@@ -492,14 +606,16 @@ void SkyplotWidget::drawSatellites(
   const SurfaceColors & colors,
   bool dark)
 {
-  const double base_em = std::max(10.0, QFontMetricsF(font()).height());
-  const QFont marker_font = scaled_font(font(), 0.82, true);
+  const double base_em = std::max(kMinBaseEm, QFontMetricsF(font()).height());
+  const QFont marker_font = scaled_font(font(), kMarkerFontScale, true);
   const QFontMetricsF metrics(marker_font);
   const double min_marker_r = std::max(
-    10.5, metrics.horizontalAdvance(QStringLiteral("336")) * 0.5 + 3.0);
+    kMinMarkerRadius,
+    metrics.horizontalAdvance(QStringLiteral("336")) * 0.5 + kMarkerLabelPad);
   const double max_marker_r = std::max(
-    min_marker_r, std::min(base_em * 1.15, geom.radius * 0.14));
-  const double marker_r = std::clamp(geom.radius * 0.085, min_marker_r, max_marker_r);
+    min_marker_r, std::min(base_em * kMaxMarkerEmScale, geom.radius * kMaxMarkerRadiusRatio));
+  const double marker_r = std::clamp(
+    geom.radius * kMarkerRadiusRatio, min_marker_r, max_marker_r);
   painter.setFont(marker_font);
 
   std::vector<SatelliteInfo> ordered = satellites;
@@ -531,30 +647,33 @@ void SkyplotWidget::drawSatellites(
       (hovered_prn_.has_value() && (*hovered_prn_ == sat.prn));
 
     if (is_active) {
-      painter.setPen(QPen(colors.accent, 2.6, Qt::SolidLine));
+      painter.setPen(QPen(colors.accent, kSelectionRingWidth, Qt::SolidLine));
       painter.setBrush(Qt::NoBrush);
-      painter.drawEllipse(QPointF(sx, sy), marker_r + 3.8, marker_r + 3.8);
+      painter.drawEllipse(
+        QPointF(sx, sy), marker_r + kSelectionRingPad, marker_r + kSelectionRingPad);
     }
 
     QColor text_color;
     if (sat.used) {
-      painter.setPen(QPen(colors.text, 1.6, Qt::SolidLine));
+      painter.setPen(QPen(colors.text, kUsedBorderWidth, Qt::SolidLine));
       painter.setBrush(QBrush(base_color));
       painter.drawEllipse(QPointF(sx, sy), marker_r, marker_r);
       text_color = contrasting_text_color(rgb);
     } else {
-      const QColor fill(rgb.r, rgb.g, rgb.b, dark ? 55 : 45);
-      painter.setPen(QPen(base_color, 2.2, Qt::SolidLine));
+      const QColor fill(
+        rgb.r, rgb.g, rgb.b, dark ? kUnusedFillDarkAlpha : kUnusedFillLightAlpha);
+      painter.setPen(QPen(base_color, kUnusedBorderWidth, Qt::SolidLine));
       painter.setBrush(QBrush(fill));
       painter.drawEllipse(QPointF(sx, sy), marker_r, marker_r);
       text_color = colors.text;
     }
 
     painter.setPen(text_color);
+    const double text_half_w = marker_r + kMarkerTextExtraHalfWidth;
     const QRectF text_rect(
-      sx - marker_r - 2.0,
+      sx - text_half_w,
       sy - marker_r,
-      (marker_r + 2.0) * 2.0,
+      text_half_w * 2.0,
       marker_r * 2.0);
     painter.drawText(text_rect, Qt::AlignCenter, QString::number(sat.prn));
   }
@@ -570,11 +689,11 @@ void SkyplotWidget::drawOverlayText(
   const QFontMetricsF metrics(overlay_font);
   painter.setFont(overlay_font);
   painter.setPen(colors.muted_text);
-  const double box_h = std::max(48.0, metrics.height() * 3.0);
+  const double box_h = std::max(kMinOverlayBoxHeight, metrics.height() * kOverlayBoxLines);
   const QRectF rect(
-    geom.cx - geom.radius * 0.85,
+    geom.cx - geom.radius * kOverlayHalfWidthFactor,
     geom.cy - box_h / 2.0,
-    geom.radius * 1.7,
+    geom.radius * kOverlayWidthRadiusFactor,
     box_h);
   painter.drawText(rect, Qt::AlignCenter | Qt::TextWordWrap, text);
 }
@@ -584,11 +703,11 @@ void SkyplotWidget::drawLegend(
   const SurfaceColors & colors,
   bool dark) const
 {
-  const QFont legend_font = scaled_font(font(), 0.82);
+  const QFont legend_font = scaled_font(font(), kLegendFontScale);
   const QFontMetricsF metrics(legend_font);
-  const double row_h = std::max(14.0, metrics.height() + 2.0);
-  if (static_cast<double>(width()) < row_h * 16.0 ||
-    static_cast<double>(height()) < row_h * 14.0)
+  const double row_h = std::max(kMinLegendRowHeight, metrics.height() + kLegendRowPad);
+  if (static_cast<double>(width()) < row_h * kLegendMinWidthRows ||
+    static_cast<double>(height()) < row_h * kLegendMinHeightRows)
   {
     return;
   }
@@ -596,40 +715,55 @@ void SkyplotWidget::drawLegend(
   painter.setFont(legend_font);
   const QColor text_color = colors.muted_text;
   QColor pill_bg(colors.card);
-  pill_bg.setAlpha(dark ? 215 : 225);
+  pill_bg.setAlpha(dark ? kLegendDarkBgAlpha : kLegendLightBgAlpha);
   const QColor pill_border = colors.border;
 
-  const double x0 = 8.0;
-  const double y0 = 8.0;
-  const double dot_r = std::max(4.0, metrics.ascent() * 0.44);
+  const double x0 = kLegendOriginX;
+  const double y0 = kLegendOriginY;
+  const double dot_r = std::max(kLegendMinDotRadius, metrics.ascent() * kLegendDotAscentScale);
+  const double dot_diameter = dot_r * 2.0;
   const RgbColor sample_rgb = kSnrColorStrong;
   const double top_text_w = std::max(
     metrics.horizontalAdvance(QStringLiteral("Used")),
     metrics.horizontalAdvance(QStringLiteral("Visible")));
-  const double top_pill_w = dot_r * 2.0 + 8.0 + top_text_w + 10.0;
-  const double top_pill_h = row_h * 2.0 + 6.0;
+  const double top_pill_w =
+    dot_diameter + kLegendPillInnerGap + top_text_w + kLegendPillRightPad;
+  const double top_pill_h = row_h * kLegendTopPillRows + kLegendPillHeightPad;
 
-  painter.setPen(QPen(pill_border, 1.0, Qt::SolidLine));
+  painter.setPen(QPen(pill_border, kLegendBorderWidth, Qt::SolidLine));
   painter.setBrush(QBrush(pill_bg));
-  painter.drawRoundedRect(QRectF(x0 - 4.0, y0 - 2.0, top_pill_w, top_pill_h), 4.0, 4.0);
+  painter.drawRoundedRect(
+    QRectF(x0 - kLegendPillOffsetX, y0 - kLegendPillOffsetY, top_pill_w, top_pill_h),
+    kLegendCornerRadius, kLegendCornerRadius);
 
-  const double cy0 = y0 + row_h * 0.5 + 1.0;
-  painter.setPen(QPen(colors.text, 1.2, Qt::SolidLine));
+  const double cy0 = y0 + row_h * 0.5 + kLegendRowTopOffset;
+  painter.setPen(QPen(colors.text, kLegendUsedDotBorderWidth, Qt::SolidLine));
   painter.setBrush(QBrush(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b)));
   painter.drawEllipse(QPointF(x0 + dot_r, cy0), dot_r, dot_r);
   painter.setPen(text_color);
   painter.drawText(
-    QRectF(x0 + dot_r * 2.0 + 5.0, y0 + 1.0, top_text_w + 4.0, row_h),
+    QRectF(
+      x0 + dot_diameter + kLegendIconTextGap,
+      y0 + kLegendRowTopOffset,
+      top_text_w + kLegendTextWidthPad,
+      row_h),
     Qt::AlignLeft | Qt::AlignVCenter,
     QStringLiteral("Used"));
 
   const double cy1 = cy0 + row_h;
-  painter.setPen(QPen(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b), 1.8, Qt::SolidLine));
-  painter.setBrush(QBrush(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b, 45)));
+  painter.setPen(
+    QPen(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b),
+      kLegendVisibleDotBorderWidth, Qt::SolidLine));
+  painter.setBrush(
+    QBrush(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b, kUnusedFillLightAlpha)));
   painter.drawEllipse(QPointF(x0 + dot_r, cy1), dot_r, dot_r);
   painter.setPen(text_color);
   painter.drawText(
-    QRectF(x0 + dot_r * 2.0 + 5.0, y0 + row_h + 1.0, top_text_w + 4.0, row_h),
+    QRectF(
+      x0 + dot_diameter + kLegendIconTextGap,
+      y0 + row_h + kLegendRowTopOffset,
+      top_text_w + kLegendTextWidthPad,
+      row_h),
     Qt::AlignLeft | Qt::AlignVCenter,
     QStringLiteral("Visible"));
 
@@ -648,30 +782,32 @@ void SkyplotWidget::drawLegend(
     }
   }
 
-  const double swatch = std::max(8.0, metrics.ascent() * 0.85);
+  const double swatch = std::max(kLegendMinSwatch, metrics.ascent() * kLegendSwatchAscentScale);
   double max_label_w = 0.0;
   for (const auto & item : items) {
     max_label_w = std::max(max_label_w, metrics.horizontalAdvance(item.first));
   }
-  const double pill_w = swatch + 8.0 + max_label_w + 10.0;
-  const double pill_h = static_cast<double>(items.size()) * row_h + 6.0;
-  const double start_y = static_cast<double>(height()) - pill_h - 6.0;
+  const double pill_w = swatch + kLegendPillInnerGap + max_label_w + kLegendPillRightPad;
+  const double pill_h = static_cast<double>(items.size()) * row_h + kLegendPillHeightPad;
+  const double start_y = static_cast<double>(height()) - pill_h - kLegendBottomMargin;
 
-  painter.setPen(QPen(pill_border, 1.0, Qt::SolidLine));
+  painter.setPen(QPen(pill_border, kLegendBorderWidth, Qt::SolidLine));
   painter.setBrush(QBrush(pill_bg));
-  painter.drawRoundedRect(QRectF(x0 - 4.0, start_y - 2.0, pill_w, pill_h), 4.0, 4.0);
+  painter.drawRoundedRect(
+    QRectF(x0 - kLegendPillOffsetX, start_y - kLegendPillOffsetY, pill_w, pill_h),
+    kLegendCornerRadius, kLegendCornerRadius);
 
   for (std::size_t idx = 0; idx < items.size(); ++idx) {
-    const double ry = start_y + 1.0 + static_cast<double>(idx) * row_h;
+    const double ry = start_y + kLegendRowTopOffset + static_cast<double>(idx) * row_h;
     const RgbColor & rgb = items[idx].second;
     painter.setPen(Qt::NoPen);
     painter.setBrush(QBrush(QColor(rgb.r, rgb.g, rgb.b)));
     painter.drawRoundedRect(
       QRectF(x0, ry + (row_h - swatch) / 2.0, swatch, swatch),
-      2.0, 2.0);
+      kLegendSwatchCornerRadius, kLegendSwatchCornerRadius);
     painter.setPen(text_color);
     painter.drawText(
-      QRectF(x0 + swatch + 5.0, ry, max_label_w + 4.0, row_h),
+      QRectF(x0 + swatch + kLegendIconTextGap, ry, max_label_w + kLegendTextWidthPad, row_h),
       Qt::AlignLeft | Qt::AlignVCenter,
       items[idx].first);
   }

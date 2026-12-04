@@ -46,6 +46,69 @@ namespace rqt_gps_skyview
 namespace
 {
 
+constexpr double kLumaRed = 0.299;
+constexpr double kLumaGreen = 0.587;
+constexpr double kLumaBlue = 0.114;
+constexpr double kDarkTextLuminanceThreshold = 165.0;
+
+constexpr double kMinFontPointSize = 6.5;
+constexpr int kMinFontPixelSize = 9;
+
+constexpr double kPlaceholderTextMix = 0.45;
+constexpr double kDisabledTextMix = 0.58;
+constexpr double kDisabledHighlightMix = 0.25;
+
+constexpr double kCardDarkMix = 0.045;
+constexpr double kBorderDarkMix = 0.22;
+constexpr double kBorderLightMix = 0.18;
+constexpr double kBorderStrongDarkMix = 0.38;
+constexpr double kBorderStrongLightMix = 0.34;
+constexpr double kButtonHoverMix = 0.07;
+constexpr double kButtonPressedMix = 0.16;
+constexpr double kButtonCheckedDarkMix = 0.32;
+constexpr double kButtonCheckedLightMix = 0.20;
+constexpr double kHeaderDarkMix = 0.12;
+constexpr double kHeaderLightMix = 0.08;
+constexpr double kHeaderHoverDarkMix = 0.17;
+constexpr double kHeaderHoverLightMix = 0.13;
+constexpr double kScrollMix = 0.28;
+constexpr double kScrollHoverMix = 0.45;
+
+constexpr int kMinEmPx = 10;
+constexpr int kQssReserveBytes = 2400;
+constexpr int kMinPadVPx = 3;
+constexpr double kQssPadVScale = 0.22;
+constexpr int kMinPadHPx = 8;
+constexpr double kQssPadHScale = 0.56;
+constexpr int kMinRadiusPx = 3;
+constexpr double kQssRadiusScale = 0.24;
+constexpr int kMinScrollWidthPx = 10;
+constexpr double kQssScrollWidthScale = 0.72;
+constexpr int kMinScrollHandlePx = 24;
+constexpr double kQssScrollMinScale = 1.6;
+constexpr int kMinSplitterWidthPx = 4;
+constexpr double kQssSplitterWidthScale = 0.30;
+constexpr int kMinScrollRadiusPx = 3;
+constexpr int kScrollRadiusDivisor = 3;
+constexpr int kMinTooltipPadVPx = 2;
+constexpr int kTooltipPadVDeltaPx = 1;
+constexpr int kMinTooltipPadHPx = 5;
+constexpr int kTooltipPadHDeltaPx = 2;
+constexpr int kMinComboPadHPx = 6;
+constexpr int kComboPadHDeltaPx = 2;
+
+constexpr double kBadgeDarkBgMix = 0.12;
+constexpr double kBadgeDarkBorderMix = 0.45;
+constexpr int kMinBadgePadVPx = 2;
+constexpr double kBadgePadVScale = 0.14;
+constexpr int kMinBadgePadHPx = 6;
+constexpr double kBadgePadHScale = 0.48;
+constexpr int kMinBadgeRadiusPx = 3;
+constexpr double kBadgeRadiusScale = 0.24;
+
+constexpr double kTableSnrDarkMix = 0.22;
+constexpr double kTableSnrLightMix = 0.24;
+
 std::optional<QPalette> & desktop_palette_storage()
 {
   static std::optional<QPalette> storage;
@@ -96,8 +159,9 @@ bool is_dark_palette(const QPalette & palette)
 
 QColor contrasting_text_color(const RgbColor & rgb)
 {
-  const double luminance = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
-  return luminance > 165.0 ? QColor(0x1D, 0x21, 0x29) : QColor(0xFF, 0xFF, 0xFF);
+  const double luminance = kLumaRed * rgb.r + kLumaGreen * rgb.g + kLumaBlue * rgb.b;
+  return luminance > kDarkTextLuminanceThreshold ?
+         QColor(0x1D, 0x21, 0x29) : QColor(0xFF, 0xFF, 0xFF);
 }
 
 QFont scaled_font(const QFont & base_font, double scale, bool bold)
@@ -106,10 +170,10 @@ QFont scaled_font(const QFont & base_font, double scale, bool bold)
   font.setBold(bold);
   const double pt = font.pointSizeF();
   if (pt > 0.0) {
-    font.setPointSizeF(std::max(6.5, pt * scale));
+    font.setPointSizeF(std::max(kMinFontPointSize, pt * scale));
   } else if (font.pixelSize() > 0) {
     font.setPixelSize(
-      std::max(9, static_cast<int>(std::lround(font.pixelSize() * scale))));
+      std::max(kMinFontPixelSize, static_cast<int>(std::lround(font.pixelSize() * scale))));
   }
   return font;
 }
@@ -208,15 +272,16 @@ QPalette mapviz_palette(bool dark)
   palette.setColor(QPalette::Shadow, shadow);
   palette.setColor(QPalette::ToolTipBase, tooltip);
   palette.setColor(QPalette::ToolTipText, tooltip_text);
-  palette.setColor(QPalette::PlaceholderText, mix_color(text, window, 0.45));
+  palette.setColor(QPalette::PlaceholderText, mix_color(text, window, kPlaceholderTextMix));
 
-  const QColor disabled_text = mix_color(text, window, 0.58);
+  const QColor disabled_text = mix_color(text, window, kDisabledTextMix);
   palette.setColor(QPalette::Disabled, QPalette::WindowText, disabled_text);
   palette.setColor(QPalette::Disabled, QPalette::Text, disabled_text);
   palette.setColor(QPalette::Disabled, QPalette::ButtonText, disabled_text);
   palette.setColor(QPalette::Disabled, QPalette::Base, window);
   palette.setColor(QPalette::Disabled, QPalette::Button, window);
-  palette.setColor(QPalette::Disabled, QPalette::Highlight, mix_color(window, text, 0.25));
+  palette.setColor(
+    QPalette::Disabled, QPalette::Highlight, mix_color(window, text, kDisabledHighlightMix));
   palette.setColor(QPalette::Disabled, QPalette::HighlightedText, disabled_text);
   return palette;
 }
@@ -234,28 +299,34 @@ QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
   const QColor tooltip = palette.color(QPalette::Active, QPalette::ToolTipBase);
   const QColor tooltip_text = palette.color(QPalette::Active, QPalette::ToolTipText);
 
-  const QColor card = dark ? mix_color(window, text, 0.045) : base;
-  const QColor border = mix_color(window, text, dark ? 0.22 : 0.18);
-  const QColor border_strong = mix_color(window, text, dark ? 0.38 : 0.34);
-  const QColor button_hover = mix_color(button, text, 0.07);
-  const QColor button_pressed = mix_color(button, text, 0.16);
-  const QColor button_checked = mix_color(button, accent, dark ? 0.32 : 0.20);
-  const QColor header = mix_color(window, text, dark ? 0.12 : 0.08);
-  const QColor header_hover = mix_color(window, text, dark ? 0.17 : 0.13);
-  const QColor scroll = mix_color(window, text, 0.28);
-  const QColor scroll_hover = mix_color(window, text, 0.45);
+  const QColor card = dark ? mix_color(window, text, kCardDarkMix) : base;
+  const QColor border = mix_color(window, text, dark ? kBorderDarkMix : kBorderLightMix);
+  const QColor border_strong = mix_color(
+    window, text, dark ? kBorderStrongDarkMix : kBorderStrongLightMix);
+  const QColor button_hover = mix_color(button, text, kButtonHoverMix);
+  const QColor button_pressed = mix_color(button, text, kButtonPressedMix);
+  const QColor button_checked = mix_color(
+    button, accent, dark ? kButtonCheckedDarkMix : kButtonCheckedLightMix);
+  const QColor header = mix_color(window, text, dark ? kHeaderDarkMix : kHeaderLightMix);
+  const QColor header_hover = mix_color(
+    window, text, dark ? kHeaderHoverDarkMix : kHeaderHoverLightMix);
+  const QColor scroll = mix_color(window, text, kScrollMix);
+  const QColor scroll_hover = mix_color(window, text, kScrollHoverMix);
 
-  const int em = std::max(10, QFontMetrics(font).height());
-  const int pad_v = std::max(3, static_cast<int>(std::lround(em * 0.22)));
-  const int pad_h = std::max(8, static_cast<int>(std::lround(em * 0.56)));
-  const int radius = std::max(3, static_cast<int>(std::lround(em * 0.24)));
-  const int scroll_w = std::max(10, static_cast<int>(std::lround(em * 0.72)));
-  const int scroll_min = std::max(24, static_cast<int>(std::lround(em * 1.6)));
-  const int splitter_w = std::max(4, static_cast<int>(std::lround(em * 0.30)));
-  const int scroll_radius = std::max(3, scroll_w / 3);
+  const int em = std::max(kMinEmPx, QFontMetrics(font).height());
+  const int pad_v = std::max(kMinPadVPx, static_cast<int>(std::lround(em * kQssPadVScale)));
+  const int pad_h = std::max(kMinPadHPx, static_cast<int>(std::lround(em * kQssPadHScale)));
+  const int radius = std::max(kMinRadiusPx, static_cast<int>(std::lround(em * kQssRadiusScale)));
+  const int scroll_w = std::max(
+    kMinScrollWidthPx, static_cast<int>(std::lround(em * kQssScrollWidthScale)));
+  const int scroll_min = std::max(
+    kMinScrollHandlePx, static_cast<int>(std::lround(em * kQssScrollMinScale)));
+  const int splitter_w = std::max(
+    kMinSplitterWidthPx, static_cast<int>(std::lround(em * kQssSplitterWidthScale)));
+  const int scroll_radius = std::max(kMinScrollRadiusPx, scroll_w / kScrollRadiusDivisor);
 
   QString qss;
-  qss.reserve(2400);
+  qss.reserve(kQssReserveBytes);
   qss += QStringLiteral(
     "QWidget#GpsSkyviewWidget { background: %1; color: %2; }\n"
     "QFrame#SkyviewSummaryBar { background: %3; border: 1px solid %4; border-radius: %5px; }\n"
@@ -264,8 +335,8 @@ QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
     .arg(window.name(), text.name(), card.name(), border.name())
     .arg(radius)
     .arg(tooltip.name(), tooltip_text.name())
-    .arg(std::max(2, pad_v - 1))
-    .arg(std::max(5, pad_h - 2));
+    .arg(std::max(kMinTooltipPadVPx, pad_v - kTooltipPadVDeltaPx))
+    .arg(std::max(kMinTooltipPadHPx, pad_h - kTooltipPadHDeltaPx));
 
   qss += QStringLiteral(
     "QPushButton { background: %1; color: %2; border: 1px solid %3; "
@@ -294,7 +365,7 @@ QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
     .arg(base.name(), text.name(), border.name())
     .arg(radius)
     .arg(pad_v)
-    .arg(std::max(6, pad_h - 2))
+    .arg(std::max(kMinComboPadHPx, pad_h - kComboPadHDeltaPx))
     .arg(border_strong.name(), accent.name(), accent_text.name());
 
   qss += QStringLiteral(
@@ -361,8 +432,8 @@ QString status_badge_qss(
     } else {
       fg = QColor(0xB4, 0xBC, 0xCA);
     }
-    bg = mix_color(window, fg, 0.12);
-    border = mix_color(window, fg, 0.45);
+    bg = mix_color(window, fg, kBadgeDarkBgMix);
+    border = mix_color(window, fg, kBadgeDarkBorderMix);
   } else {
     if (level == "none") {
       bg = QColor(0xC6, 0x28, 0x28);
@@ -382,9 +453,10 @@ QString status_badge_qss(
   }
 
   const int h = QFontMetrics(font).height();
-  const int pad_v = std::max(2, static_cast<int>(std::lround(h * 0.14)));
-  const int pad_h = std::max(6, static_cast<int>(std::lround(h * 0.48)));
-  const int radius = std::max(3, static_cast<int>(std::lround(h * 0.24)));
+  const int pad_v = std::max(kMinBadgePadVPx, static_cast<int>(std::lround(h * kBadgePadVScale)));
+  const int pad_h = std::max(kMinBadgePadHPx, static_cast<int>(std::lround(h * kBadgePadHScale)));
+  const int radius = std::max(
+    kMinBadgeRadiusPx, static_cast<int>(std::lround(h * kBadgeRadiusScale)));
 
   return QStringLiteral(
     "QLabel { background-color: %1; color: %2; border: 1px solid %3; "
@@ -399,9 +471,9 @@ QColor table_snr_color(const RgbColor & rgb, const QPalette & palette)
 {
   const QColor color(rgb.r, rgb.g, rgb.b);
   if (is_dark_palette(palette)) {
-    return mix_color(color, QColor(0xFF, 0xFF, 0xFF), 0.22);
+    return mix_color(color, QColor(0xFF, 0xFF, 0xFF), kTableSnrDarkMix);
   }
-  return mix_color(color, QColor(0x1D, 0x21, 0x29), 0.24);
+  return mix_color(color, QColor(0x1D, 0x21, 0x29), kTableSnrLightMix);
 }
 
 QString format_satellite_tooltip(const SatelliteInfo & sat)

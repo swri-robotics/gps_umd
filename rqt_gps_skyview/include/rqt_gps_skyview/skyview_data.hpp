@@ -142,13 +142,15 @@ SkyviewSnapshot snapshot_from_gps_fix(
   const gps_msgs::msg::GPSFix & msg,
   std::optional<double> received_monotonic = std::nullopt);
 
+inline constexpr std::size_t kDefaultMaxTrailPoints = 120;
+
 class TrailHistory
 {
 public:
   using TrailPoint = std::pair<int32_t, int32_t>;
   using TrailMap = std::map<int32_t, std::vector<TrailPoint>>;
 
-  explicit TrailHistory(std::size_t max_points = 120);
+  explicit TrailHistory(std::size_t max_points = kDefaultMaxTrailPoints);
 
   void record(const SkyviewSnapshot & snapshot);
   void clear();

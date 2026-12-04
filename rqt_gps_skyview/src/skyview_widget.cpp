@@ -80,6 +80,47 @@ namespace
 {
 
 constexpr std::size_t kMaxArrivalSamples = 20;
+constexpr std::size_t kMinRateSamples = 2;
+constexpr std::size_t kQosHistoryDepth = 10;
+
+constexpr int kUiTimerIntervalMs = 100;
+constexpr int kDiscoveryTimerIntervalMs = 1000;
+
+constexpr int kLayoutMarginPx = 6;
+constexpr int kLayoutSpacingPx = 6;
+constexpr int kSummaryMarginLeftPx = 6;
+constexpr int kSummaryMarginTopPx = 4;
+constexpr int kSummaryMarginRightPx = 8;
+constexpr int kSummaryMarginBottomPx = 4;
+constexpr int kSummarySpacingPx = 12;
+
+constexpr int kInitialTopicComboMinWidthPx = 160;
+constexpr int kInitialTableMinSectionSizePx = 36;
+constexpr int kMainSplitterLeftStretch = 11;
+constexpr int kMainSplitterRightStretch = 10;
+constexpr int kConstellationColumnIdx = 1;
+
+constexpr int kMinEmPx = 12;
+constexpr int kScaledTopicComboMinWidthPx = 150;
+constexpr double kTopicComboEmScale = 10.5;
+constexpr int kMinTableSectionSizePx = 30;
+constexpr double kTableSectionEmScale = 2.0;
+constexpr int kMinTableWidthPx = 320;
+constexpr int kTableExtraWidthPx = 88;
+
+constexpr double kStaleMessageAgeSec = 3.0;
+constexpr double kMinRateSpanSec = 1e-6;
+constexpr int kLatLonPrecision = 6;
+constexpr int kAltitudePrecision = 1;
+constexpr int kDopPrecision = 2;
+constexpr int kRatePrecision = 1;
+
+constexpr int kPrnCol = 0;
+constexpr int kConstellationCol = 1;
+constexpr int kUsedCol = 2;
+constexpr int kElevationCol = 3;
+constexpr int kAzimuthCol = 4;
+constexpr int kSnrCol = 5;
 
 constexpr std::array<const char *, 6> kTableHeaders = {
   "PRN", "GNSS", "Used", "El (\u00b0)", "Az (\u00b0)", "SNR"
@@ -222,7 +263,7 @@ rclcpp::QoS build_compatible_qos(
     }
   }
 
-  rclcpp::QoS qos(rclcpp::KeepLast(10));
+  rclcpp::QoS qos{rclcpp::KeepLast(kQosHistoryDepth)};
   qos.reliability(rclcpp::ReliabilityPolicy::BestEffort);
   qos.durability(durability);
   return qos;
@@ -237,7 +278,7 @@ SkyviewWidget::SkyviewWidget(
   node_(node),
   standalone_(standalone),
   initial_topic_(initial_topic),
-  trails_(120)
+  trails_(kDefaultMaxTrailPoints)
 {
   setObjectName(QStringLiteral("GpsSkyviewWidget"));
   setWindowTitle(QStringLiteral("GPS Skyview"));
@@ -261,12 +302,12 @@ SkyviewWidget::SkyviewWidget(
   refreshAppearance();
 
   ui_timer_ = new QTimer(this);
-  ui_timer_->setInterval(100);
+  ui_timer_->setInterval(kUiTimerIntervalMs);
   connect(ui_timer_, &QTimer::timeout, this, &SkyviewWidget::pollUiUpdate);
   ui_timer_->start();
 
   discovery_timer_ = new QTimer(this);
-  discovery_timer_->setInterval(1000);
+  discovery_timer_->setInterval(kDiscoveryTimerIntervalMs);
   connect(discovery_timer_, &QTimer::timeout, this, &SkyviewWidget::pollDiscovery);
   discovery_timer_->start();
 
@@ -284,18 +325,19 @@ SkyviewWidget::~SkyviewWidget()
 void SkyviewWidget::buildUi()
 {
   auto * root_layout = new QVBoxLayout(this);
-  root_layout->setContentsMargins(6, 6, 6, 6);
-  root_layout->setSpacing(6);
+  root_layout->setContentsMargins(
+    kLayoutMarginPx, kLayoutMarginPx, kLayoutMarginPx, kLayoutMarginPx);
+  root_layout->setSpacing(kLayoutSpacingPx);
 
   auto * toolbar = new QHBoxLayout();
-  toolbar->setSpacing(6);
+  toolbar->setSpacing(kLayoutSpacingPx);
 
   toolbar->addWidget(new QLabel(QStringLiteral("Topic:"), this));
 
   topic_combo_ = new QComboBox(this);
   topic_combo_->setEditable(true);
   topic_combo_->setInsertPolicy(QComboBox::NoInsert);
-  topic_combo_->setMinimumWidth(160);
+  topic_combo_->setMinimumWidth(kInitialTopicComboMinWidthPx);
   topic_combo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
   topic_combo_->setToolTip(
     QStringLiteral("Select or enter a gps_msgs/GPSFix or GPSStatus topic"));
@@ -362,8 +404,9 @@ void SkyviewWidget::buildUi()
   auto * summary_frame = new QFrame(this);
   summary_frame->setObjectName(QStringLiteral("SkyviewSummaryBar"));
   auto * summary_layout = new QHBoxLayout(summary_frame);
-  summary_layout->setContentsMargins(6, 4, 8, 4);
-  summary_layout->setSpacing(12);
+  summary_layout->setContentsMargins(
+    kSummaryMarginLeftPx, kSummaryMarginTopPx, kSummaryMarginRightPx, kSummaryMarginBottomPx);
+  summary_layout->setSpacing(kSummarySpacingPx);
 
   status_badge_ = new QLabel(QStringLiteral("No Data"), summary_frame);
   status_badge_->setAlignment(Qt::AlignCenter);
@@ -423,11 +466,11 @@ void SkyviewWidget::buildUi()
   sat_table_->verticalHeader()->setVisible(false);
 
   QHeaderView * header = sat_table_->horizontalHeader();
-  header->setMinimumSectionSize(36);
+  header->setMinimumSectionSize(kInitialTableMinSectionSizePx);
   header->setStretchLastSection(false);
   for (std::size_t col = 0; col < kTableHeaders.size(); ++col) {
     const QHeaderView::ResizeMode mode =
-      (col == 1) ? QHeaderView::Stretch : QHeaderView::ResizeToContents;
+      (col == kConstellationColumnIdx) ? QHeaderView::Stretch : QHeaderView::ResizeToContents;
     header->setSectionResizeMode(static_cast<int>(col), mode);
   }
   connect(
@@ -439,8 +482,8 @@ void SkyviewWidget::buildUi()
   right_splitter_->setStretchFactor(1, 1);
 
   main_splitter_->addWidget(right_splitter_);
-  main_splitter_->setStretchFactor(0, 11);
-  main_splitter_->setStretchFactor(1, 10);
+  main_splitter_->setStretchFactor(0, kMainSplitterLeftStretch);
+  main_splitter_->setStretchFactor(1, kMainSplitterRightStretch);
 
   root_layout->addWidget(main_splitter_, 1);
 }
@@ -700,14 +743,16 @@ void SkyviewWidget::refreshAppearance()
   applyBadgeStyle(current_badge_level_, active_pal);
 
   const QFontMetrics metrics(current_font);
-  const int em = std::max(12, metrics.height());
-  topic_combo_->setMinimumWidth(std::max(150, static_cast<int>(std::lround(em * 10.5))));
+  const int em = std::max(kMinEmPx, metrics.height());
+  topic_combo_->setMinimumWidth(
+    std::max(kScaledTopicComboMinWidthPx, static_cast<int>(std::lround(em * kTopicComboEmScale))));
   sat_table_->horizontalHeader()->setMinimumSectionSize(
-    std::max(30, static_cast<int>(std::lround(em * 2.0))));
+    std::max(kMinTableSectionSizePx, static_cast<int>(std::lround(em * kTableSectionEmScale))));
   sat_table_->setMinimumWidth(
     std::max(
-      320,
-      metrics.horizontalAdvance(QStringLiteral("PRN  GLONASS  Used  El (0)  Az (0)  SNR")) + 88));
+      kMinTableWidthPx,
+      metrics.horizontalAdvance(QStringLiteral("PRN  GLONASS  Used  El (0)  Az (0)  SNR")) +
+      kTableExtraWidthPx));
   sat_table_->resizeRowsToContents();
 
   if (displayed_snapshot_.has_value()) {
@@ -743,8 +788,8 @@ void SkyviewWidget::recolorTableValues(const QPalette & palette)
   }
 
   for (int row = 0; row < sat_table_->rowCount(); ++row) {
-    QTableWidgetItem * prn_item = sat_table_->item(row, 0);
-    QTableWidgetItem * snr_item = sat_table_->item(row, 5);
+    QTableWidgetItem * prn_item = sat_table_->item(row, kPrnCol);
+    QTableWidgetItem * snr_item = sat_table_->item(row, kSnrCol);
     if (prn_item == nullptr || snr_item == nullptr) {
       continue;
     }
@@ -998,10 +1043,10 @@ void SkyviewWidget::updateSummary(const SkyviewSnapshot & snapshot)
 
   if (snapshot.latitude.has_value() && snapshot.longitude.has_value()) {
     QString pos = QStringLiteral("Lat %1\u00b0  Lon %2\u00b0")
-      .arg(*snapshot.latitude, 0, 'f', 6)
-      .arg(*snapshot.longitude, 0, 'f', 6);
+      .arg(*snapshot.latitude, 0, 'f', kLatLonPrecision)
+      .arg(*snapshot.longitude, 0, 'f', kLatLonPrecision);
     if (snapshot.altitude.has_value()) {
-      pos += QStringLiteral("  Alt %1 m").arg(*snapshot.altitude, 0, 'f', 1);
+      pos += QStringLiteral("  Alt %1 m").arg(*snapshot.altitude, 0, 'f', kAltitudePrecision);
     }
     position_label_->setText(pos);
     position_label_->setVisible(true);
@@ -1012,13 +1057,13 @@ void SkyviewWidget::updateSummary(const SkyviewSnapshot & snapshot)
 
   QStringList dop_parts;
   if (snapshot.hdop.has_value()) {
-    dop_parts.append(QStringLiteral("HDOP %1").arg(*snapshot.hdop, 0, 'f', 2));
+    dop_parts.append(QStringLiteral("HDOP %1").arg(*snapshot.hdop, 0, 'f', kDopPrecision));
   }
   if (snapshot.vdop.has_value()) {
-    dop_parts.append(QStringLiteral("VDOP %1").arg(*snapshot.vdop, 0, 'f', 2));
+    dop_parts.append(QStringLiteral("VDOP %1").arg(*snapshot.vdop, 0, 'f', kDopPrecision));
   }
   if (snapshot.pdop.has_value()) {
-    dop_parts.append(QStringLiteral("PDOP %1").arg(*snapshot.pdop, 0, 'f', 2));
+    dop_parts.append(QStringLiteral("PDOP %1").arg(*snapshot.pdop, 0, 'f', kDopPrecision));
   }
   if (!dop_parts.isEmpty()) {
     dop_label_->setText(dop_parts.join(QStringLiteral("  ")));
@@ -1042,13 +1087,13 @@ void SkyviewWidget::updateRateAndAge(const std::vector<double> & arrivals)
 
   const double now = monotonic_seconds();
   const double age = std::max(0.0, now - arrivals.back());
-  if (age >= 3.0) {
-    rate_label_->setText(QStringLiteral("Last msg: %1s ago").arg(age, 0, 'f', 1));
-  } else if (arrivals.size() >= 2) {
+  if (age >= kStaleMessageAgeSec) {
+    rate_label_->setText(QStringLiteral("Last msg: %1s ago").arg(age, 0, 'f', kRatePrecision));
+  } else if (arrivals.size() >= kMinRateSamples) {
     const double span = arrivals.back() - arrivals.front();
-    if (span > 1e-6) {
+    if (span > kMinRateSpanSec) {
       const double hz = static_cast<double>(arrivals.size() - 1) / span;
-      rate_label_->setText(QStringLiteral("%1 Hz").arg(hz, 0, 'f', 1));
+      rate_label_->setText(QStringLiteral("%1 Hz").arg(hz, 0, 'f', kRatePrecision));
     } else {
       rate_label_->setText(QStringLiteral("Live"));
     }
@@ -1100,12 +1145,12 @@ void SkyviewWidget::updateTable(const SkyviewSnapshot & snapshot)
     snr_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     snr_item->setForeground(QBrush(table_snr_color(satellite_rgb(sat, mode), active_pal)));
 
-    sat_table_->setItem(row, 0, prn_item);
-    sat_table_->setItem(row, 1, const_item);
-    sat_table_->setItem(row, 2, used_item);
-    sat_table_->setItem(row, 3, el_item);
-    sat_table_->setItem(row, 4, az_item);
-    sat_table_->setItem(row, 5, snr_item);
+    sat_table_->setItem(row, kPrnCol, prn_item);
+    sat_table_->setItem(row, kConstellationCol, const_item);
+    sat_table_->setItem(row, kUsedCol, used_item);
+    sat_table_->setItem(row, kElevationCol, el_item);
+    sat_table_->setItem(row, kAzimuthCol, az_item);
+    sat_table_->setItem(row, kSnrCol, snr_item);
 
     if (selected_prn_.has_value() && *selected_prn_ == sat.prn) {
       selected_row = row;

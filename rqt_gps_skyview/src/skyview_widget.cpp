@@ -171,10 +171,75 @@ public:
     return QTableWidgetItem::operator<(other);
   }
 
+  // Each change to an item notifies the view, so these leave an unchanged
+  // item untouched.
+  void setValue(const QString & text, int sort_key)
+  {
+    if (is_numeric_ && numeric_key_ == sort_key && this->text() == text) {
+      return;
+    }
+    is_numeric_ = true;
+    numeric_key_ = sort_key;
+    text_key_.clear();
+    setData(Qt::UserRole, sort_key);
+    setText(text);
+  }
+
+  void setValue(const QString & text, const QString & sort_key)
+  {
+    if (!is_numeric_ && text_key_ == sort_key && this->text() == text) {
+      return;
+    }
+    is_numeric_ = false;
+    numeric_key_ = 0;
+    text_key_ = sort_key;
+    setData(Qt::UserRole, sort_key);
+    setText(text);
+  }
+
 private:
   bool is_numeric_{false};
   int numeric_key_{0};
   QString text_key_;
+};
+
+// Which occurrence of its PRN a table row holds. Receivers that report each
+// signal separately (u-blox NAV-SIG) list a PRN once per signal, so rows are
+// matched to satellites by (PRN, occurrence).
+constexpr int kPrnOccurrenceRole = Qt::UserRole + 1;
+
+// Switches a header's ResizeToContents sections to Interactive (keeping their
+// current widths) for the object's lifetime. While a ResizeToContents column
+// is live, every cell change makes the header re-measure the column's rows;
+// with ~70 satellites that cost ~0.7 ms per cell and froze the GUI for
+// ~300 ms per update. Restoring the mode measures each column once.
+class ResizeToContentsPause
+{
+public:
+  explicit ResizeToContentsPause(QHeaderView * header)
+  : header_(header)
+  {
+    for (int col = 0; col < header_->count(); ++col) {
+      if (header_->sectionResizeMode(col) == QHeaderView::ResizeToContents) {
+        paused_.push_back(col);
+        header_->setSectionResizeMode(col, QHeaderView::Interactive);
+      }
+    }
+  }
+
+  ~ResizeToContentsPause()
+  {
+    for (const int col : paused_) {
+      header_->setSectionResizeMode(col, QHeaderView::ResizeToContents);
+    }
+  }
+
+  ResizeToContentsPause(const ResizeToContentsPause &) = delete;
+  ResizeToContentsPause & operator=(const ResizeToContentsPause &) = delete;
+
+private:
+  QHeaderView * header_;
+  std::vector<int> paused_;
 };
 
 std::string trim_copy(const std::string & input)
@@ -469,6 +534,9 @@ void SkyviewWidget::buildUi()
   sat_table_->setSortingEnabled(true);
   sat_table_->sortItems(0, Qt::AscendingOrder);
   sat_table_->verticalHeader()->setVisible(false);
+  // Every row holds the same font, so rows share one height, measured in
+  // updateTableRowHeight() rather than per row on every update.
+  sat_table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 
   QHeaderView * header = sat_table_->horizontalHeader();
   header->setMinimumSectionSize(kInitialTableMinSectionSizePx);
@@ -762,7 +830,8 @@ void SkyviewWidget::refreshAppearance()
       kMinTableWidthPx,
       metrics.horizontalAdvance(QStringLiteral("PRN  GLONASS  Used  El (0)  Az (0)  SNR")) +
       kTableExtraWidthPx));
-  sat_table_->resizeRowsToContents();
+  table_row_height_dirty_ = true;
+  updateTableRowHeight();
 
   if (displayed_snapshot_.has_value()) {
     recolorTableValues(active_pal);
@@ -1119,59 +1188,64 @@ void SkyviewWidget::updateTable(const SkyviewSnapshot & snapshot)
   const QPalette active_pal = activePalette();
 
   updating_table_selection_ = true;
+  // Rows move while sorting is on; hold them still while cells change and
+  // sort once at the end.
   const bool was_sorting = sat_table_->isSortingEnabled();
   sat_table_->setSortingEnabled(false);
 
-  sat_table_->setRowCount(static_cast<int>(snapshot.satellites.size()));
-  int selected_row = -1;
-  for (std::size_t idx = 0; idx < snapshot.satellites.size(); ++idx) {
-    const int row = static_cast<int>(idx);
-    const SatelliteInfo & sat = snapshot.satellites[idx];
+  bool has_selected_satellite = false;
+  {
+    const ResizeToContentsPause pause(sat_table_->horizontalHeader());
 
-    auto * prn_item = new SortableTableItem(QString::number(sat.prn), sat.prn);
-    prn_item->setTextAlignment(Qt::AlignCenter);
+    // Rows persist between updates: each satellite updates the row already
+    // holding its (PRN, occurrence), so unchanged cells are left alone and
+    // only satellites that appeared or disappeared add or remove rows.
+    std::map<std::pair<int32_t, int>, int> row_by_key;
+    for (int row = 0; row < sat_table_->rowCount(); ++row) {
+      if (const QTableWidgetItem * prn_item = sat_table_->item(row, kPrnCol)) {
+        row_by_key.emplace(
+          std::make_pair(
+            prn_item->data(Qt::UserRole).toInt(),
+            prn_item->data(kPrnOccurrenceRole).toInt()),
+          row);
+      }
+    }
 
-    const QString constellation = QString::fromStdString(sat.constellation);
-    auto * const_item = new SortableTableItem(constellation, constellation);
-    const_item->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    std::vector<bool> keep_row(static_cast<std::size_t>(sat_table_->rowCount()), false);
+    std::map<int32_t, int> occurrences;
+    for (const SatelliteInfo & sat : snapshot.satellites) {
+      const int occurrence = occurrences[sat.prn]++;
+      int row = 0;
+      const auto found = row_by_key.find(std::make_pair(sat.prn, occurrence));
+      if (found != row_by_key.end()) {
+        row = found->second;
+      } else {
+        row = sat_table_->rowCount();
+        sat_table_->insertRow(row);
+        insertTableRowItems(row, occurrence);
+        keep_row.push_back(false);
+      }
+      keep_row[static_cast<std::size_t>(row)] = true;
+      fillTableRow(row, sat, mode, active_pal);
 
-    auto * used_item = new SortableTableItem(
-      sat.used ? QStringLiteral("Yes") : QStringLiteral("No"),
-      sat.used ? 1 : 0);
-    used_item->setTextAlignment(Qt::AlignCenter);
+      if (selected_prn_.has_value() && *selected_prn_ == sat.prn) {
+        has_selected_satellite = true;
+      }
+    }
 
-    const QString el_text = sat.elevation.has_value() ?
-      QString::number(*sat.elevation) : QStringLiteral("--");
-    auto * el_item = new SortableTableItem(el_text, sat.elevation.value_or(-1));
-    el_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-
-    const QString az_text = sat.azimuth.has_value() ?
-      QString::number(*sat.azimuth) : QStringLiteral("--");
-    auto * az_item = new SortableTableItem(az_text, sat.azimuth.value_or(-1));
-    az_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-
-    const bool snr_valid = sat.snr.has_value() && *sat.snr > 0;
-    const QString snr_text = snr_valid ? QString::number(*sat.snr) : QStringLiteral("--");
-    auto * snr_item = new SortableTableItem(snr_text, snr_valid ? *sat.snr : -1);
-    snr_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    snr_item->setForeground(QBrush(table_snr_color(satellite_rgb(sat, mode), active_pal)));
-
-    sat_table_->setItem(row, kPrnCol, prn_item);
-    sat_table_->setItem(row, kConstellationCol, const_item);
-    sat_table_->setItem(row, kUsedCol, used_item);
-    sat_table_->setItem(row, kElevationCol, el_item);
-    sat_table_->setItem(row, kAzimuthCol, az_item);
-    sat_table_->setItem(row, kSnrCol, snr_item);
-
-    if (selected_prn_.has_value() && *selected_prn_ == sat.prn) {
-      selected_row = row;
+    for (int row = sat_table_->rowCount() - 1; row >= 0; --row) {
+      if (!keep_row[static_cast<std::size_t>(row)]) {
+        sat_table_->removeRow(row);
+      }
     }
   }
 
+  if (table_row_height_dirty_) {
+    updateTableRowHeight();
+  }
   sat_table_->setSortingEnabled(was_sorting);
-  sat_table_->resizeRowsToContents();
 
-  if (selected_row >= 0 && selected_prn_.has_value()) {
+  if (has_selected_satellite && selected_prn_.has_value()) {
     for (int row = 0; row < sat_table_->rowCount(); ++row) {
       if (QTableWidgetItem * item = sat_table_->item(row, 0)) {
         if (item->data(Qt::UserRole).toInt() == *selected_prn_) {
@@ -1183,6 +1257,87 @@ void SkyviewWidget::updateTable(const SkyviewSnapshot & snapshot)
   }
 
   updating_table_selection_ = false;
+}
+
+void SkyviewWidget::insertTableRowItems(int row, int prn_occurrence)
+{
+  const std::array<Qt::Alignment, kTableHeaders.size()> alignments = {
+    Qt::AlignCenter,                    // kPrnCol
+    Qt::AlignLeft | Qt::AlignVCenter,   // kConstellationCol
+    Qt::AlignCenter,                    // kUsedCol
+    Qt::AlignRight | Qt::AlignVCenter,  // kElevationCol
+    Qt::AlignRight | Qt::AlignVCenter,  // kAzimuthCol
+    Qt::AlignRight | Qt::AlignVCenter,  // kSnrCol
+  };
+  for (std::size_t col = 0; col < alignments.size(); ++col) {
+    auto * item = (static_cast<int>(col) == kConstellationCol) ?
+      new SortableTableItem(QString(), QString()) :
+      new SortableTableItem(QString(), -1);
+    item->setTextAlignment(alignments[col]);
+    sat_table_->setItem(row, static_cast<int>(col), item);
+  }
+  sat_table_->item(row, kPrnCol)->setData(kPrnOccurrenceRole, prn_occurrence);
+}
+
+void SkyviewWidget::fillTableRow(
+  int row, const SatelliteInfo & sat, ColorMode mode,
+  const QPalette & palette)
+{
+  auto cell = [this, row](int col) {
+      return dynamic_cast<SortableTableItem *>(sat_table_->item(row, col));
+    };
+  SortableTableItem * prn_item = cell(kPrnCol);
+  SortableTableItem * const_item = cell(kConstellationCol);
+  SortableTableItem * used_item = cell(kUsedCol);
+  SortableTableItem * el_item = cell(kElevationCol);
+  SortableTableItem * az_item = cell(kAzimuthCol);
+  SortableTableItem * snr_item = cell(kSnrCol);
+  if (prn_item == nullptr || const_item == nullptr || used_item == nullptr ||
+    el_item == nullptr || az_item == nullptr || snr_item == nullptr)
+  {
+    return;
+  }
+
+  prn_item->setValue(QString::number(sat.prn), sat.prn);
+
+  const QString constellation = QString::fromStdString(sat.constellation);
+  const_item->setValue(constellation, constellation);
+
+  used_item->setValue(sat.used ? QStringLiteral("Yes") : QStringLiteral("No"), sat.used ? 1 : 0);
+
+  el_item->setValue(
+    sat.elevation.has_value() ? QString::number(*sat.elevation) : QStringLiteral("--"),
+    sat.elevation.value_or(-1));
+
+  az_item->setValue(
+    sat.azimuth.has_value() ? QString::number(*sat.azimuth) : QStringLiteral("--"),
+    sat.azimuth.value_or(-1));
+
+  const bool snr_valid = sat.snr.has_value() && *sat.snr > 0;
+  snr_item->setValue(
+    snr_valid ? QString::number(*sat.snr) : QStringLiteral("--"),
+    snr_valid ? *sat.snr : -1);
+  const QBrush snr_brush(table_snr_color(satellite_rgb(sat, mode), palette));
+  if (snr_item->foreground() != snr_brush) {
+    snr_item->setForeground(snr_brush);
+  }
+}
+
+void SkyviewWidget::updateTableRowHeight()
+{
+  // Measured from a populated row so the height follows the font, style and
+  // stylesheet in use. With no rows yet, stay dirty and measure on the first
+  // update that adds one.
+  if (sat_table_->rowCount() == 0) {
+    table_row_height_dirty_ = true;
+    return;
+  }
+  sat_table_->resizeRowToContents(0);
+  const int height = sat_table_->rowHeight(0);
+  if (height > 0) {
+    sat_table_->verticalHeader()->setDefaultSectionSize(height);
+  }
+  table_row_height_dirty_ = false;
 }
 
 void SkyviewWidget::onTopicActivated(int index)

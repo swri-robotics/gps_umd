@@ -242,6 +242,66 @@ TEST_F(SkyviewWidgetsTest, SkyviewWidgetInteractionAndSettings)
   restored.shutdownPlugin();
 }
 
+TEST_F(SkyviewWidgetsTest, TableUpdatesRowsInPlace)
+{
+  SkyviewWidget widget(nullptr);
+  widget.resize(860, 520);
+  QTableWidget * table = widget.satelliteTable();
+
+  auto row_of = [table](int prn) {
+      for (int row = 0; row < table->rowCount(); ++row) {
+        if (table->item(row, 0)->text().toInt() == prn) {
+          return row;
+        }
+      }
+      return -1;
+    };
+
+  widget.applySnapshot(snapshot_from_gps_fix(sample_gps_fix()));
+  ASSERT_EQ(table->rowCount(), 6);
+  const QTableWidgetItem * prn14_item = table->item(row_of(14), 0);
+  widget.selectSatellite(71);
+
+  // PRN 14's SNR changes, PRN 29 is gone, PRN 5 is new, and PRN 3 appears a
+  // second time, as receivers that report each signal separately list it.
+  auto msg = sample_gps_fix();
+  msg.status.satellites_visible = 7;
+  msg.status.satellite_visible_prn = {3, 14, 71, 133, 312, 5, 3};
+  msg.status.satellite_visible_z = {78, 52, 41, 35, 22, 12, 78};
+  msg.status.satellite_visible_azimuth = {15, 110, 290, 180, 55, 300, 15};
+  msg.status.satellite_visible_snr = {46, 40, 32, 41, 0, 25, 39};
+  widget.applySnapshot(snapshot_from_gps_fix(msg));
+
+  ASSERT_EQ(table->rowCount(), 7);
+  std::vector<int> table_prns;
+  for (int row = 0; row < table->rowCount(); ++row) {
+    table_prns.push_back(table->item(row, 0)->text().toInt());
+  }
+  const std::vector<int> expected_prns = {3, 3, 5, 14, 71, 133, 312};
+  EXPECT_EQ(table_prns, expected_prns);
+
+  // The surviving row was updated in place rather than rebuilt.
+  ASSERT_GE(row_of(14), 0);
+  EXPECT_EQ(table->item(row_of(14), 0), prn14_item);
+  EXPECT_EQ(table->item(row_of(14), 5)->text(), QStringLiteral("40"));
+  EXPECT_EQ(row_of(29), -1);
+
+  // The selection survives the update.
+  EXPECT_EQ(widget.selectedPrn(), 71);
+  const QList<QTableWidgetItem *> selected_items = table->selectedItems();
+  ASSERT_FALSE(selected_items.isEmpty());
+  EXPECT_EQ(selected_items.first()->text(), QStringLiteral("71"));
+
+  // Every row shares the measured height.
+  const int height = table->rowHeight(0);
+  EXPECT_GT(height, 0);
+  for (int row = 1; row < table->rowCount(); ++row) {
+    EXPECT_EQ(table->rowHeight(row), height);
+  }
+
+  widget.shutdownPlugin();
+}
+
 TEST_F(SkyviewWidgetsTest, MapvizDarkModeAndDpiSwitches)
 {
   const QPalette light = mapviz_palette(false);

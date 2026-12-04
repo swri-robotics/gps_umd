@@ -260,6 +260,14 @@ private:
   void updateSummary(const SkyviewSnapshot & snapshot);
   void updateRateAndAge(const std::vector<double> & arrivals);
   void updateTable(const SkyviewSnapshot & snapshot);
+  /// Create a new table row's items; prn_occurrence tells repeated PRNs apart.
+  void insertTableRowItems(int row, int prn_occurrence);
+  /// Update a row's cells in place, touching only those whose value changed.
+  void fillTableRow(
+    int row, const SatelliteInfo & sat, ColorMode mode,
+    const QPalette & palette);
+  /// Set the shared row height from a populated row.
+  void updateTableRowHeight();
   void syncTableSelection(std::optional<int32_t> prn);
 
   void onTopicActivated(int index);
@@ -301,6 +309,8 @@ private:
   bool paused_{false};
   std::optional<int32_t> selected_prn_;
   bool updating_table_selection_{false};
+  /// Row height needs measuring (appearance changed, or no rows yet).
+  bool table_row_height_dirty_{true};
   bool updating_topic_combo_{false};
 
   QComboBox * topic_combo_{nullptr};

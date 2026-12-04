@@ -47,6 +47,7 @@ Exits 1 with instructions when IWYU or the compile commands are missing.
 
 import argparse
 import collections
+import functools
 import glob
 import json
 import os
@@ -250,6 +251,44 @@ def toolchain_args():
     return args
 
 
+@functools.lru_cache(maxsize=None)
+def compiler_standard(compiler):
+    """
+    Return the -std= flag for the compiler's default C++ dialect, or None.
+
+    CMake leaves -std= out of the compile commands when the compiler's default
+    already meets CMAKE_CXX_STANDARD, as GCC 11's gnu++17 does on Ubuntu 22.04.
+    IWYU's clang would then use its own default, C++14 for IWYU 0.17, and fail
+    to parse rclcpp's headers.
+    """
+    probe = subprocess.run([compiler, '-dM', '-E', '-x', 'c++', os.devnull],
+                           capture_output=True, text=True)
+    match = re.search(r'^#define __cplusplus (\d+)L$', probe.stdout, re.MULTILINE)
+    standards = {'201103': '11', '201402': '14', '201703': '17', '202002': '20', '202302': '23'}
+    version = standards.get(match.group(1)[:6]) if match else None
+    if not version:
+        return None
+    gnu = not re.search(r'^#define __STRICT_ANSI__ ', probe.stdout, re.MULTILINE)
+    return f'-std={"gnu" if gnu else "c"}++{version}'
+
+
+def with_language_standard(entry):
+    """Return the compile command with the compiler's default -std= added if it has none."""
+    args = entry.get('arguments') or shlex.split(entry['command'])
+    if any(arg.startswith('-std=') for arg in args):
+        return entry
+    flag = compiler_standard(args[0])
+    if not flag:
+        return entry
+    args = [args[0], flag] + args[1:]
+    fixed = dict(entry)
+    if 'arguments' in entry:
+        fixed['arguments'] = args
+    else:
+        fixed['command'] = shlex.join(args)
+    return fixed
+
+
 def to_sources(files, commands):
     """Map each file to the source file IWYU should compile to check it."""
     sources = set()
@@ -353,7 +392,7 @@ def main():
             '-Xiwyu', '--mapping_file=' + MAPPING, '-Xiwyu', '--mapping_file=' + generated,
             '-Xiwyu', '--no_fwd_decls']
         with open(os.path.join(tmp, 'compile_commands.json'), 'w') as f:
-            json.dump([commands[s] for s in sources], f)
+            json.dump([with_language_standard(commands[s]) for s in sources], f)
         result = subprocess.run(
             ['iwyu_tool', '-j', str(args.jobs), '-p', tmp] + sources + ['--'] + iwyu_args,
             capture_output=True, text=True)

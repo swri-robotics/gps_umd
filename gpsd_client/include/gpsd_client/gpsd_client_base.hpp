@@ -37,6 +37,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -518,12 +519,28 @@ private:
    * report (with no "satellites" / "nSat") in the same epoch. libgps zeroes
    * gps_data_t::skyview, satellites_visible, and satellites_used on every SKY
    * object even when nSat is absent, which would wipe the satellite list before
-   * extended_fix is published. Updating the cache on SATELLITE_SET still clears
-   * the satellite list when GPSd explicitly reports zero visible satellites.
+   * extended_fix is published.
+   *
+   * SATELLITE_SET alone cannot tell the two kinds of SKY apart: libgps only
+   * clears it for a DOP-only SKY from GPSd 3.24 (upstream 683f4165, mid-API
+   * 13); older libgps sets it on every SKY, DOP-only or not. So the raw JSON
+   * line decides. A SKY that carries satellites names "nSat" (GPSd 3.22+,
+   * which reports zero satellites as "nSat":0 with no array) or "satellites"
+   * (every version); a DOP-only SKY has neither. A SKY that does carry
+   * satellites replaces the cache, so an explicit zero still clears it. With
+   * GPSd 3.20/3.21, which send neither key for zero satellites, that case
+   * looks DOP-only and the last list is kept.
    */
+  static bool reportCarriesSatellites(const char * message)
+  {
+    const std::string_view line(message);
+    return line.find("\"nSat\"") != std::string_view::npos ||
+           line.find("\"satellites\"") != std::string_view::npos;
+  }
+
   void updateSkyviewCache()
   {
-    if ((gps_data_.set & SATELLITE_SET) != 0) {
+    if ((gps_data_.set & SATELLITE_SET) != 0 && reportCarriesSatellites(message_)) {
       const int visible = std::clamp(gps_data_.satellites_visible, 0, MAXCHANNELS);
       std::copy_n(gps_data_.skyview, visible, skyview_cache_.skyview.begin());
       skyview_cache_.satellites_visible = gps_data_.satellites_visible;

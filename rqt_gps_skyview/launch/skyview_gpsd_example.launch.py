@@ -46,6 +46,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.actions import EmitEvent
 from launch.actions import ExecuteProcess
 from launch.actions import IncludeLaunchDescription
+from launch.actions import OpaqueFunction
 from launch.actions import RegisterEventHandler
 from launch.conditions import IfCondition
 from launch.conditions import UnlessCondition
@@ -53,7 +54,6 @@ from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch.substitutions import PythonExpression
 from launch_ros.actions import Node
 
 
@@ -67,21 +67,39 @@ def _default_gpsd_executable():
     return 'gpsd'
 
 
+def _launch_gpsd(context):
+    """Build the gpsd ExecuteProcess action when a device path is provided."""
+    device = LaunchConfiguration('device').perform(context).strip()
+    if not device:
+        return []
+
+    cmd = [
+        LaunchConfiguration('gpsd_executable').perform(context),
+        '-N',
+        '-n',
+    ]
+    passive = LaunchConfiguration('gpsd_passive').perform(context).lower()
+    if passive in ('true', '1', 'yes'):
+        cmd.append('-p')
+
+    speed = LaunchConfiguration('gpsd_speed').perform(context).strip()
+    if speed:
+        cmd.extend(['-s', speed])
+
+    cmd.extend([
+        '-S',
+        LaunchConfiguration('port').perform(context),
+        device,
+    ])
+    return [ExecuteProcess(cmd=cmd, output='screen')]
+
+
 def generate_launch_description():
     """Generate launch description for gpsd, gpsd_client, and rqt_gps_skyview."""
-    device = LaunchConfiguration('device')
-    gpsd_executable = LaunchConfiguration('gpsd_executable')
-    port = LaunchConfiguration('port')
     topic = LaunchConfiguration('topic')
     launch_gpsd_client = LaunchConfiguration('launch_gpsd_client')
 
-    has_device = IfCondition(PythonExpression(["'", device, "' != ''"]))
-
-    gpsd_proc = ExecuteProcess(
-        cmd=[gpsd_executable, '-N', '-n', '-S', port, device],
-        output='screen',
-        condition=has_device,
-    )
+    gpsd_proc = OpaqueFunction(function=_launch_gpsd)
 
     gpsd_client_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -127,6 +145,20 @@ def generate_launch_description():
             'gpsd_executable',
             default_value=_default_gpsd_executable(),
             description='Path to the gpsd executable (used when device is set).',
+        ),
+        DeclareLaunchArgument(
+            'gpsd_passive',
+            default_value='true',
+            description=(
+                'Pass -p (passive) to gpsd so it does not automatically '
+                'reconfigure the receiver port or baud rate (avoids u-blox '
+                'UART1 misdetection on non-/dev/ttyACM* udev symlinks).'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'gpsd_speed',
+            default_value='',
+            description='Optional fixed serial baud rate passed via -s to gpsd.',
         ),
         DeclareLaunchArgument(
             'port',

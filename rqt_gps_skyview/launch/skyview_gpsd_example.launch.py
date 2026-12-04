@@ -49,7 +49,6 @@ from launch.actions import IncludeLaunchDescription
 from launch.actions import OpaqueFunction
 from launch.actions import RegisterEventHandler
 from launch.conditions import IfCondition
-from launch.conditions import UnlessCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -120,15 +119,20 @@ def generate_launch_description():
         output='screen',
     )
 
-    # gpsd_client-launch.py already emits Shutdown when its container exits;
-    # only emit Shutdown on skyview exit when gpsd_client is not included to
-    # avoid a duplicate ROS adapter shutdown error.
+    # Closing the skyview window ends the whole launch, stopping gpsd and the
+    # gpsd_client container too. launch_ros raises "Cannot shutdown a ROS
+    # adapter that is not running" on a second Shutdown event, so skip it when
+    # launch is already shutting down (e.g. after Ctrl-C).
+    def _shutdown_on_skyview_exit(event, context):
+        if context.is_shutdown:
+            return None
+        return [EmitEvent(event=Shutdown(reason='rqt_gps_skyview closed'))]
+
     shutdown_on_skyview_exit = RegisterEventHandler(
         OnProcessExit(
             target_action=skyview_node,
-            on_exit=[EmitEvent(event=Shutdown(reason='rqt_gps_skyview closed'))],
+            on_exit=_shutdown_on_skyview_exit,
         ),
-        condition=UnlessCondition(launch_gpsd_client),
     )
 
     return launch.LaunchDescription([

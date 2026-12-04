@@ -81,12 +81,20 @@ def generate_launch_description():
                         IfCondition(use_lifecycle))
 
     def shutdown_on_exit(target):
+        # launch_ros stops its ROS adapter on every Shutdown event and raises
+        # "Cannot shutdown a ROS adapter that is not running" on the second.
+        # The container also exits when something else shut launch down
+        # (Ctrl-C, or an including launch file), so only emit Shutdown when
+        # launch is not already shutting down.
+        def on_exit(event, context):
+            if context.is_shutdown:
+                return None
+            return [launch.actions.EmitEvent(event=launch.events.Shutdown())]
+
         return launch.actions.RegisterEventHandler(
             event_handler=launch.event_handlers.OnProcessExit(
                 target_action=target,
-                on_exit=[launch.actions.EmitEvent(
-                    event=launch.events.Shutdown())]
-                ))
+                on_exit=on_exit))
 
     return launch.LaunchDescription([
         DeclareLaunchArgument(

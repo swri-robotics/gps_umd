@@ -1226,6 +1226,70 @@ TEST_F(ClientNode, ShippedConfigMatchesTheDeclaredParameters)
   }
 }
 
+TEST_F(ClientNode, PreservesSkyviewAcrossDopOnlySkyReports)
+{
+  // Mirrors a u-blox receiver in UBX mode where GPSd emits a full SKY (from
+  // UBX-NAV-SAT), followed by a DOP-only SKY without "satellites" or "nSat"
+  // (from UBX-NAV-DOP), followed by TPV in the same epoch.
+  start();
+  waitForDiscovery();
+
+  const std::vector<gpsd_client::test::Satellite> satellites = {
+    {5, 58.0, 185.0, 29.0, true},
+    {13, 64.0, 245.0, 24.0, true},
+    {20, 6.0, 159.0, 15.0, false},
+  };
+  const std::string full_sky = gpsd_client::test::skyJson(satellites);
+  const std::string dop_only_sky =
+    "{\"class\":\"SKY\",\"device\":\"/dev/ttyS0\","
+    "\"gdop\":2.15,\"hdop\":0.85,\"pdop\":1.80,\"vdop\":1.59,\"tdop\":1.17}";
+  const std::string tpv = gpsd_client::test::tpvJson(threeDFix(29.55));
+
+  ASSERT_TRUE(fake_.send(full_sky + "\r\n" + dop_only_sky + "\r\n" + tpv + "\r\n"));
+
+  std::optional<GPSFix> extended_fix;
+  while ((extended_fix = extended_fix_->next())) {
+    if (extended_fix->latitude == 29.55) {
+      break;
+    }
+  }
+  ASSERT_TRUE(extended_fix.has_value()) << "no extended_fix published for TPV after DOP-only SKY";
+  EXPECT_EQ(3u, extended_fix->status.satellites_visible);
+  EXPECT_EQ(2u, extended_fix->status.satellites_used);
+  ASSERT_EQ(3u, extended_fix->status.satellite_visible_prn.size());
+  EXPECT_EQ(5, extended_fix->status.satellite_visible_prn[0]);
+  EXPECT_EQ(13, extended_fix->status.satellite_visible_prn[1]);
+  EXPECT_EQ(20, extended_fix->status.satellite_visible_prn[2]);
+  ASSERT_EQ(2u, extended_fix->status.satellite_used_prn.size());
+  EXPECT_DOUBLE_EQ(0.85, extended_fix->hdop);
+  EXPECT_DOUBLE_EQ(1.80, extended_fix->pdop);
+
+  // A subsequent TPV without SKY keeps the cached satellite list.
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix(29.56))));
+  while ((extended_fix = extended_fix_->next())) {
+    if (extended_fix->latitude == 29.56) {
+      break;
+    }
+  }
+  ASSERT_TRUE(extended_fix.has_value());
+  EXPECT_EQ(3u, extended_fix->status.satellites_visible);
+  EXPECT_EQ(2u, extended_fix->status.satellites_used);
+
+  // An explicit SKY with zero satellites (SATELLITE_SET, nSat: 0) clears it.
+  ASSERT_TRUE(fake_.send(
+    gpsd_client::test::skyJson({}) + "\r\n" + gpsd_client::test::tpvJson(threeDFix(29.57)) +
+    "\r\n"));
+  while ((extended_fix = extended_fix_->next())) {
+    if (extended_fix->latitude == 29.57) {
+      break;
+    }
+  }
+  ASSERT_TRUE(extended_fix.has_value());
+  EXPECT_EQ(0u, extended_fix->status.satellites_visible);
+  EXPECT_EQ(0u, extended_fix->status.satellites_used);
+  EXPECT_TRUE(extended_fix->status.satellite_visible_prn.empty());
+}
+
 TEST_F(ClientNode, DestroyingTheNodeClosesTheConnection)
 {
   start();

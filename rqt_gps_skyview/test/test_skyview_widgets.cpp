@@ -40,6 +40,7 @@
 #include <QtGui/QHelpEvent>
 #include <QtGui/QPalette>
 #include <QtGui/QPixmap>
+#include <QtGui/QTextDocumentFragment>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
@@ -97,6 +98,12 @@ gps_msgs::msg::GPSFix sample_gps_fix()
   msg.status.satellite_visible_azimuth = {15, 110, 215, 290, 180, 55};
   msg.status.satellite_visible_snr = {46, 38, 17, 32, 41, 0};
   return msg;
+}
+
+// A rich-text label's text as the user reads it.
+QString plain_text(const QLabel * label)
+{
+  return QTextDocumentFragment::fromHtml(label->text()).toPlainText();
 }
 
 // Send QEvent::ToolTip, as Qt does when the pointer rests, at each point of a
@@ -233,10 +240,15 @@ TEST_F(SkyviewWidgetsTest, SkyviewWidgetInteractionAndSettings)
   const SkyviewSnapshot snap = snapshot_from_gps_fix(sample_gps_fix());
   widget.applySnapshot(snap);
   EXPECT_EQ(widget.satelliteTable()->rowCount(), 6);
-  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("SBAS Fix"));
-  EXPECT_TRUE(widget.satCountLabel()->text().contains(QStringLiteral("4 used / 6 visible")));
-  EXPECT_TRUE(widget.positionLabel()->text().contains(QStringLiteral("29.424100")));
-  EXPECT_TRUE(widget.dopLabel()->text().contains(QStringLiteral("HDOP 0.85")));
+  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D SBAS Fix"));
+  const QString sat_count = plain_text(widget.satCountLabel());
+  EXPECT_TRUE(sat_count.contains(QStringLiteral("Sats 4 used / 6 visible")));
+  EXPECT_TRUE(plain_text(widget.positionLabel()).contains(QStringLiteral("Lat 29.424100")));
+  EXPECT_TRUE(plain_text(widget.positionLabel()).contains(QStringLiteral("Alt 200.0 m")));
+  EXPECT_TRUE(plain_text(widget.dopLabel()).contains(QStringLiteral("HDOP 0.85")));
+  // Field names and values are styled apart: the value is bold, the name is not.
+  EXPECT_TRUE(widget.dopLabel()->text().contains(QStringLiteral("<b>0.85</b>")));
+  EXPECT_FALSE(widget.dopLabel()->text().contains(QStringLiteral("<b>HDOP")));
 
   // Table sorts ascending by PRN by default.
   std::vector<int> table_prns;

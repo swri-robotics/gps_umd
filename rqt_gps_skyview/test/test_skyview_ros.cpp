@@ -166,7 +166,7 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixAndGpsStatus)
     [&]() {fix_pub->publish(fix_msg);});
   ASSERT_TRUE(received_fix) << "Did not receive GPSFix message";
   EXPECT_EQ(widget.satelliteTable()->rowCount(), 2);
-  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("Fix"));
+  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D Fix"));
 
   // Switch to BEST_EFFORT GPSStatus topic.
   widget.setTopic(status_topic);

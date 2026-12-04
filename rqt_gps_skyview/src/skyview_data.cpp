@@ -262,8 +262,29 @@ RgbColor satellite_rgb(const SatelliteInfo & sat, ColorMode color_mode)
   return snr_to_rgb(sat.snr);
 }
 
-std::string fix_status_label(int16_t status)
+bool is_gnss_fix_status(int16_t status)
 {
+  using gps_msgs::msg::GPSStatus;
+  switch (status) {
+    case GPSStatus::STATUS_FIX:
+    case GPSStatus::STATUS_SBAS_FIX:
+    case GPSStatus::STATUS_GBAS_FIX:
+    case GPSStatus::STATUS_DGPS_FIX:
+    case GPSStatus::STATUS_RTK_FIX:
+    case GPSStatus::STATUS_RTK_FLOAT:
+    case GPSStatus::STATUS_WAAS_FIX:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::string fix_status_label(int16_t status, std::optional<int> fix_dimension)
+{
+  if (fix_dimension.has_value() && is_gnss_fix_status(status)) {
+    return std::to_string(*fix_dimension) + "D " + fix_status_label(status);
+  }
+
   using gps_msgs::msg::GPSStatus;
   switch (status) {
     case GPSStatus::STATUS_NO_FIX:
@@ -293,8 +314,12 @@ std::string fix_status_label(int16_t status)
   }
 }
 
-std::string fix_status_level(int16_t status)
+std::string fix_status_level(int16_t status, std::optional<int> fix_dimension)
 {
+  if (fix_dimension == 2 && is_gnss_fix_status(status)) {
+    return "warn";
+  }
+
   using gps_msgs::msg::GPSStatus;
   switch (status) {
     case GPSStatus::STATUS_NO_FIX:
@@ -384,6 +409,18 @@ SkyviewSnapshot snapshot_from_gps_fix(
   snapshot.latitude = finite_or_none(msg.latitude);
   snapshot.longitude = finite_or_none(msg.longitude);
   snapshot.altitude = finite_or_none(msg.altitude);
+
+  // GPSFix has no 2D/3D field, but publishers leave the altitude NaN without
+  // a 3D fix (gpsd_client fills it only for GPSd's MODE_3D), so a GNSS fix
+  // with a position and no altitude is 2D.
+  if (is_gnss_fix_status(msg.status.status) &&
+    snapshot.latitude.has_value() && snapshot.longitude.has_value())
+  {
+    snapshot.fix_dimension = snapshot.altitude.has_value() ? 3 : 2;
+    snapshot.fix_status_label = fix_status_label(msg.status.status, snapshot.fix_dimension);
+    snapshot.fix_status_level = fix_status_level(msg.status.status, snapshot.fix_dimension);
+  }
+
   snapshot.hdop = positive_finite_or_none(msg.hdop);
   snapshot.vdop = positive_finite_or_none(msg.vdop);
   snapshot.pdop = positive_finite_or_none(msg.pdop);

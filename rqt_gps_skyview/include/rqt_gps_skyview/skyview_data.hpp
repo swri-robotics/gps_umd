@@ -119,6 +119,8 @@ struct SkyviewSnapshot
   std::optional<double> latitude;     ///< Latitude in degrees (GPSFix only, finite).
   std::optional<double> longitude;    ///< Longitude in degrees (GPSFix only, finite).
   std::optional<double> altitude;     ///< Altitude in meters (GPSFix only, finite).
+  /// 2 or 3 for a live GNSS fix on a GPSFix topic: 3 when it has an altitude.
+  std::optional<int> fix_dimension;
   std::optional<double> hdop;         ///< Horizontal DOP (GPSFix only, > 0).
   std::optional<double> vdop;         ///< Vertical DOP (GPSFix only, > 0).
   std::optional<double> pdop;         ///< Position DOP (GPSFix only, > 0).
@@ -151,11 +153,18 @@ RgbColor snr_to_rgb(std::optional<int32_t> snr);
 /// @return Display RGB color for @p sat under the active @p color_mode.
 RgbColor satellite_rgb(const SatelliteInfo & sat, ColorMode color_mode = ColorMode::Snr);
 
-/// @return Human-readable label for a gps_msgs/GPSStatus status code.
-std::string fix_status_label(int16_t status);
+/// @return True for statuses that are a live GNSS fix (plain, augmented or RTK),
+///         as opposed to no fix, dead reckoning, simulation or time-only.
+bool is_gnss_fix_status(int16_t status);
+
+/// @return Human-readable label for a gps_msgs/GPSStatus status code, prefixed
+///         with "2D " or "3D " when @p fix_dimension is known for a GNSS fix
+///         (e.g. "3D RTK Fixed").
+std::string fix_status_label(int16_t status, std::optional<int> fix_dimension = std::nullopt);
 
 /// @return Badge severity bucket ("none", "warn", "good", "augmented", or "rtk").
-std::string fix_status_level(int16_t status);
+///         A 2D GNSS fix is "warn": it has no altitude.
+std::string fix_status_level(int16_t status, std::optional<int> fix_dimension = std::nullopt);
 
 /// Project (elevation, azimuth) in degrees onto 2D skyplot pixel coordinates.
 ///

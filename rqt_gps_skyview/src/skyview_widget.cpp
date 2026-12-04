@@ -39,6 +39,7 @@
 #include <QtCore/Qt>
 #include <QtCore/QtGlobal>
 #include <QtGui/QBrush>
+#include <QtGui/QColor>
 #include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
@@ -113,6 +114,11 @@ constexpr double kMinRateSpanSec = 1e-6;
 constexpr int kLatLonPrecision = 6;
 constexpr int kAltitudePrecision = 1;
 constexpr int kDopPrecision = 2;
+// Summary bar field names are this far from the text color toward the
+// window color; the values keep the full text color.
+constexpr double kSummaryNameMix = 0.45;
+// Between fields within one summary bar label (rich text collapses spaces).
+constexpr const char * kSummaryFieldSeparator = "&nbsp;&nbsp;&nbsp;";
 constexpr int kRatePrecision = 1;
 
 constexpr int kPrnCol = 0;
@@ -482,14 +488,18 @@ void SkyviewWidget::buildUi()
   status_badge_->setAlignment(Qt::AlignCenter);
   summary_layout->addWidget(status_badge_);
 
-  sat_count_label_ = new QLabel(QStringLiteral("Sats: 0 used / 0 visible"), summary_frame);
+  // Filled by updateSummaryFields(), as rich text: see summaryField().
+  sat_count_label_ = new QLabel(QString(), summary_frame);
+  sat_count_label_->setTextFormat(Qt::RichText);
   summary_layout->addWidget(sat_count_label_);
 
   position_label_ = new QLabel(QString(), summary_frame);
+  position_label_->setTextFormat(Qt::RichText);
   position_label_->setVisible(false);
   summary_layout->addWidget(position_label_);
 
   dop_label_ = new QLabel(QString(), summary_frame);
+  dop_label_->setTextFormat(Qt::RichText);
   dop_label_->setVisible(false);
   summary_layout->addWidget(dop_label_);
 
@@ -836,6 +846,8 @@ void SkyviewWidget::refreshAppearance()
   if (displayed_snapshot_.has_value()) {
     recolorTableValues(active_pal);
   }
+  // The summary fields carry their name color in their text.
+  updateSummaryFields(displayed_snapshot_);
 
   skyplot_->refreshAppearance();
   snr_chart_->refreshAppearance();
@@ -1116,42 +1128,71 @@ void SkyviewWidget::updateSummary(const SkyviewSnapshot & snapshot)
 {
   status_badge_->setText(QString::fromStdString(snapshot.fix_status_label));
   applyBadgeStyle(snapshot.fix_status_level);
-  sat_count_label_->setText(
-    QStringLiteral("Sats: %1 used / %2 visible")
-    .arg(snapshot.satellites_used)
-    .arg(snapshot.satellites_visible));
+  updateSummaryFields(snapshot);
+}
 
-  if (snapshot.latitude.has_value() && snapshot.longitude.has_value()) {
-    QString pos = QStringLiteral("Lat %1\u00b0  Lon %2\u00b0")
-      .arg(*snapshot.latitude, 0, 'f', kLatLonPrecision)
-      .arg(*snapshot.longitude, 0, 'f', kLatLonPrecision);
-    if (snapshot.altitude.has_value()) {
-      pos += QStringLiteral("  Alt %1 m").arg(*snapshot.altitude, 0, 'f', kAltitudePrecision);
+QString SkyviewWidget::summaryField(const QString & name, const QString & value) const
+{
+  // The name in a muted color and the value bold, so "Lat 29.5" reads as a
+  // label and a reading rather than one run of text.
+  const QPalette pal = activePalette();
+  const QColor name_color = mix_color(
+    pal.color(QPalette::Active, QPalette::WindowText),
+    pal.color(QPalette::Active, QPalette::Window),
+    kSummaryNameMix);
+  return QStringLiteral("<span style=\"color:%1;\">%2</span> <b>%3</b>")
+         .arg(name_color.name(), name.toHtmlEscaped(), value.toHtmlEscaped());
+}
+
+void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & snapshot)
+{
+  const QString separator = QString::fromUtf8(kSummaryFieldSeparator);
+
+  sat_count_label_->setText(
+    summaryField(
+      QStringLiteral("Sats"),
+      QStringLiteral("%1 used / %2 visible")
+      .arg(snapshot.has_value() ? snapshot->satellites_used : 0)
+      .arg(snapshot.has_value() ? snapshot->satellites_visible : 0)));
+
+  QStringList position_parts;
+  if (snapshot.has_value() && snapshot->latitude.has_value() && snapshot->longitude.has_value()) {
+    position_parts.append(
+      summaryField(
+        QStringLiteral("Lat"),
+        QStringLiteral("%1\u00b0").arg(*snapshot->latitude, 0, 'f', kLatLonPrecision)));
+    position_parts.append(
+      summaryField(
+        QStringLiteral("Lon"),
+        QStringLiteral("%1\u00b0").arg(*snapshot->longitude, 0, 'f', kLatLonPrecision)));
+    if (snapshot->altitude.has_value()) {
+      position_parts.append(
+        summaryField(
+          QStringLiteral("Alt"),
+          QStringLiteral("%1 m").arg(*snapshot->altitude, 0, 'f', kAltitudePrecision)));
     }
-    position_label_->setText(pos);
-    position_label_->setVisible(true);
-  } else {
-    position_label_->setText(QString());
-    position_label_->setVisible(false);
   }
+  position_label_->setText(position_parts.join(separator));
+  position_label_->setVisible(!position_parts.isEmpty());
 
   QStringList dop_parts;
-  if (snapshot.hdop.has_value()) {
-    dop_parts.append(QStringLiteral("HDOP %1").arg(*snapshot.hdop, 0, 'f', kDopPrecision));
+  if (snapshot.has_value()) {
+    const std::array<std::pair<const char *, const std::optional<double> *>, 3> dops = {{
+      {"HDOP", &snapshot->hdop},
+      {"VDOP", &snapshot->vdop},
+      {"PDOP", &snapshot->pdop},
+    }};
+    for (const auto & [name, value] : dops) {
+      if (value->has_value()) {
+        dop_parts.append(
+          summaryField(
+            QString::fromUtf8(name),
+            QString::number(**value, 'f', kDopPrecision)));
+      }
+    }
   }
-  if (snapshot.vdop.has_value()) {
-    dop_parts.append(QStringLiteral("VDOP %1").arg(*snapshot.vdop, 0, 'f', kDopPrecision));
-  }
-  if (snapshot.pdop.has_value()) {
-    dop_parts.append(QStringLiteral("PDOP %1").arg(*snapshot.pdop, 0, 'f', kDopPrecision));
-  }
-  if (!dop_parts.isEmpty()) {
-    dop_label_->setText(dop_parts.join(QStringLiteral("  ")));
-    dop_label_->setVisible(true);
-  } else {
-    dop_label_->setText(QString());
-    dop_label_->setVisible(false);
-  }
+  dop_label_->setText(dop_parts.join(separator));
+  dop_label_->setVisible(!dop_parts.isEmpty());
 }
 
 void SkyviewWidget::updateRateAndAge(const std::vector<double> & arrivals)
@@ -1467,11 +1508,7 @@ void SkyviewWidget::clearDisplay()
   sat_table_->setRowCount(0);
   status_badge_->setText(QStringLiteral("No Data"));
   applyBadgeStyle("idle");
-  sat_count_label_->setText(QStringLiteral("Sats: 0 used / 0 visible"));
-  position_label_->setText(QString());
-  position_label_->setVisible(false);
-  dop_label_->setText(QString());
-  dop_label_->setVisible(false);
+  updateSummaryFields(std::nullopt);
   rate_label_->setText(QString());
 }
 

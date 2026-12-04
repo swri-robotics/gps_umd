@@ -167,7 +167,8 @@ TEST(SkyviewDataTest, ParseGpsFix)
   EXPECT_EQ(snap.source_type, "GPSFix");
   EXPECT_NEAR(snap.stamp_sec, 100.5, 1e-9);
   EXPECT_EQ(snap.frame_id, "gps");
-  EXPECT_EQ(snap.fix_status_label, "RTK Fixed");
+  EXPECT_EQ(snap.fix_status_label, "3D RTK Fixed");
+  EXPECT_EQ(snap.fix_dimension, 3);
   EXPECT_EQ(snap.fix_status_level, "rtk");
   EXPECT_EQ(snap.satellites_used, 2);
   EXPECT_EQ(snap.satellites_visible, 3);
@@ -270,4 +271,49 @@ TEST(SkyviewDataTest, TrailHistoryRecordsDeduplicatesAndBounds)
 
   history.clear();
   EXPECT_TRUE(history.trails().empty());
+}
+
+TEST(SkyviewDataTest, FixDimensionFromAltitude)
+{
+  gps_msgs::msg::GPSFix msg;
+  msg.latitude = 29.4241;
+  msg.longitude = -98.4936;
+  msg.altitude = 198.5;
+  msg.status.status = gps_msgs::msg::GPSStatus::STATUS_FIX;
+
+  // A GNSS fix with an altitude is 3D.
+  SkyviewSnapshot snap = snapshot_from_gps_fix(msg, 1.0);
+  EXPECT_EQ(snap.fix_dimension, 3);
+  EXPECT_EQ(snap.fix_status_label, "3D Fix");
+  EXPECT_EQ(snap.fix_status_level, "good");
+
+  // Without one (gpsd_client publishes NaN for a 2D fix) it is 2D, and the
+  // badge warns.
+  msg.altitude = std::numeric_limits<double>::quiet_NaN();
+  snap = snapshot_from_gps_fix(msg, 1.0);
+  EXPECT_EQ(snap.fix_dimension, 2);
+  EXPECT_EQ(snap.fix_status_label, "2D Fix");
+  EXPECT_EQ(snap.fix_status_level, "warn");
+
+  msg.status.status = gps_msgs::msg::GPSStatus::STATUS_RTK_FLOAT;
+  msg.altitude = 198.5;
+  EXPECT_EQ(snapshot_from_gps_fix(msg, 1.0).fix_status_label, "3D RTK Float");
+
+  // Positions that are not a GNSS fix keep their own labels.
+  msg.status.status = gps_msgs::msg::GPSStatus::STATUS_DR_FIX;
+  snap = snapshot_from_gps_fix(msg, 1.0);
+  EXPECT_FALSE(snap.fix_dimension.has_value());
+  EXPECT_EQ(snap.fix_status_label, "Dead Reckoning");
+
+  msg.status.status = gps_msgs::msg::GPSStatus::STATUS_NO_FIX;
+  snap = snapshot_from_gps_fix(msg, 1.0);
+  EXPECT_FALSE(snap.fix_dimension.has_value());
+  EXPECT_EQ(snap.fix_status_label, "No Fix");
+
+  // GPSStatus carries no position, so there is no dimension to show.
+  gps_msgs::msg::GPSStatus status;
+  status.status = gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX;
+  snap = snapshot_from_gps_status(status, 1.0);
+  EXPECT_FALSE(snap.fix_dimension.has_value());
+  EXPECT_EQ(snap.fix_status_label, "DGPS Fix");
 }

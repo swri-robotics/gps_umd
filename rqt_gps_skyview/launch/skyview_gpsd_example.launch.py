@@ -1,0 +1,150 @@
+# Copyright (c) 2026, Southwest Research Institute® (SwRI®)
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#     * Redistributions of source code must retain the above copyright
+#       notice, this list of conditions and the following disclaimer.
+#     * Redistributions in binary form must reproduce the above copyright
+#       notice, this list of conditions and the following disclaimer in the
+#       documentation and/or other materials provided with the distribution.
+#     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
+#       names of its contributors may be used to endorse or promote products
+#       derived from this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
+# DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+# (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+# LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+# ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+# SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+"""
+Example launch file starting gpsd, gpsd_client, and rqt_gps_skyview.
+
+Examples
+--------
+Start gpsd on /dev/ttyACM0, launch gpsd_client, and open skyview::
+
+    ros2 launch rqt_gps_skyview skyview_gpsd_example.launch.py device:=/dev/ttyACM0
+
+Connect to an already-running gpsd daemon::
+
+    ros2 launch rqt_gps_skyview skyview_gpsd_example.launch.py
+
+"""
+
+import os
+import shutil
+
+from ament_index_python.packages import get_package_share_directory
+import launch
+from launch.actions import DeclareLaunchArgument
+from launch.actions import EmitEvent
+from launch.actions import ExecuteProcess
+from launch.actions import IncludeLaunchDescription
+from launch.actions import RegisterEventHandler
+from launch.conditions import IfCondition
+from launch.conditions import UnlessCondition
+from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch.substitutions import PythonExpression
+from launch_ros.actions import Node
+
+
+def _default_gpsd_executable():
+    """Locate gpsd on PATH or in /usr/sbin."""
+    found = shutil.which('gpsd')
+    if found:
+        return found
+    if os.path.exists('/usr/sbin/gpsd'):
+        return '/usr/sbin/gpsd'
+    return 'gpsd'
+
+
+def generate_launch_description():
+    """Generate launch description for gpsd, gpsd_client, and rqt_gps_skyview."""
+    device = LaunchConfiguration('device')
+    gpsd_executable = LaunchConfiguration('gpsd_executable')
+    port = LaunchConfiguration('port')
+    topic = LaunchConfiguration('topic')
+    launch_gpsd_client = LaunchConfiguration('launch_gpsd_client')
+
+    has_device = IfCondition(PythonExpression(["'", device, "' != ''"]))
+
+    gpsd_proc = ExecuteProcess(
+        cmd=[gpsd_executable, '-N', '-n', '-S', port, device],
+        output='screen',
+        condition=has_device,
+    )
+
+    gpsd_client_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(
+                get_package_share_directory('gpsd_client'),
+                'launch',
+                'gpsd_client-launch.py',
+            )
+        ),
+        condition=IfCondition(launch_gpsd_client),
+    )
+
+    skyview_node = Node(
+        package='rqt_gps_skyview',
+        executable='rqt_gps_skyview',
+        name='rqt_gps_skyview',
+        arguments=['--topic', topic],
+        output='screen',
+    )
+
+    # gpsd_client-launch.py already emits Shutdown when its container exits;
+    # only emit Shutdown on skyview exit when gpsd_client is not included to
+    # avoid a duplicate ROS adapter shutdown error.
+    shutdown_on_skyview_exit = RegisterEventHandler(
+        OnProcessExit(
+            target_action=skyview_node,
+            on_exit=[EmitEvent(event=Shutdown(reason='rqt_gps_skyview closed'))],
+        ),
+        condition=UnlessCondition(launch_gpsd_client),
+    )
+
+    return launch.LaunchDescription([
+        DeclareLaunchArgument(
+            'device',
+            default_value='',
+            description=(
+                'Serial GPS device path (e.g. /dev/ttyACM0). When set, '
+                'launches gpsd in the foreground on this device; when empty, '
+                'assumes gpsd is already running.'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'gpsd_executable',
+            default_value=_default_gpsd_executable(),
+            description='Path to the gpsd executable (used when device is set).',
+        ),
+        DeclareLaunchArgument(
+            'port',
+            default_value='2947',
+            description='TCP port for gpsd when launching gpsd via the device argument.',
+        ),
+        DeclareLaunchArgument(
+            'topic',
+            default_value='/extended_fix',
+            description='GPSFix or GPSStatus topic to visualize in rqt_gps_skyview.',
+        ),
+        DeclareLaunchArgument(
+            'launch_gpsd_client',
+            default_value='true',
+            description='Whether to launch gpsd_client alongside rqt_gps_skyview.',
+        ),
+        gpsd_proc,
+        gpsd_client_launch,
+        skyview_node,
+        shutdown_on_skyview_exit,
+    ])

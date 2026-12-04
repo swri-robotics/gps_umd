@@ -26,6 +26,8 @@
   <depend>rqt_gui</depend>
   <depend>rqt_gui_cpp</depend>
 
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <exec_depend>libqtwidgets</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>

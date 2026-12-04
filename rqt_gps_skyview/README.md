@@ -32,3 +32,17 @@ ros2 run rqt_gps_skyview rqt_gps_skyview --topic /extended_fix
 ```
 
 Or open inside `rqt` via **Plugins → Visualization → GPS Skyview**.
+
+### Example Launch with `gpsd` and `gpsd_client`
+
+Launch `gpsd` on a serial receiver, start `gpsd_client`, and open the skyview together:
+
+```bash
+ros2 launch rqt_gps_skyview skyview_gpsd_example.launch.py device:=/dev/ttyACM0
+```
+
+If `gpsd` is already running, omit `device`:
+
+```bash
+ros2 launch rqt_gps_skyview skyview_gpsd_example.launch.py
+```

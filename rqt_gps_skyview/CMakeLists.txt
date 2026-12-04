@@ -45,6 +45,45 @@ else()
   set(QT_GUI_CPP_EXTRA_INCLUDES ${qt_gui_cpp_INCLUDE_DIRS})
 endif()
 
+# Newer qt_gui_cpp and rqt_gui_cpp install <name>.hpp headers; Humble's install
+# only <name>.h. Record which exist in a generated header rather than testing
+# with __has_include, which Humble's cppcheck 2.7 cannot evaluate.
+set(RQT_GPS_SKYVIEW_UPSTREAM_INCLUDE_DIRS
+  ${qt_gui_cpp_INCLUDE_DIRS} ${rqt_gui_cpp_INCLUDE_DIRS})
+foreach(upstream_target qt_gui_cpp::qt_gui_cpp rqt_gui_cpp::rqt_gui_cpp)
+  if(TARGET ${upstream_target})
+    get_target_property(upstream_dirs ${upstream_target} INTERFACE_INCLUDE_DIRECTORIES)
+    if(upstream_dirs)
+      list(APPEND RQT_GPS_SKYVIEW_UPSTREAM_INCLUDE_DIRS ${upstream_dirs})
+    endif()
+  endif()
+endforeach()
+
+function(rqt_gps_skyview_has_header out_var header)
+  set(found 0)
+  foreach(dir IN LISTS RQT_GPS_SKYVIEW_UPSTREAM_INCLUDE_DIRS)
+    if(NOT dir MATCHES "^\\$<" AND EXISTS "${dir}/${header}")
+      set(found 1)
+      break()
+    endif()
+  endforeach()
+  set(${out_var} ${found} PARENT_SCOPE)
+endfunction()
+
+rqt_gps_skyview_has_header(RQT_GPS_SKYVIEW_HAS_QT_GUI_CPP_PLUGIN_CONTEXT_HPP
+  qt_gui_cpp/plugin_context.hpp)
+rqt_gps_skyview_has_header(RQT_GPS_SKYVIEW_HAS_QT_GUI_CPP_SETTINGS_HPP
+  qt_gui_cpp/settings.hpp)
+rqt_gps_skyview_has_header(RQT_GPS_SKYVIEW_HAS_RQT_GUI_CPP_PLUGIN_HPP
+  rqt_gui_cpp/plugin.hpp)
+
+set(RQT_GPS_SKYVIEW_GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/include)
+configure_file(
+  cmake/upstream_headers.hpp.in
+  ${RQT_GPS_SKYVIEW_GENERATED_INCLUDE_DIR}/rqt_gps_skyview/upstream_headers.hpp
+  @ONLY
+)
+
 add_library(${PROJECT_NAME} SHARED
   include/rqt_gps_skyview/skyplot_widget.hpp
   include/rqt_gps_skyview/skyview_data.hpp
@@ -63,6 +102,7 @@ add_library(${PROJECT_NAME} SHARED
 target_include_directories(${PROJECT_NAME}
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${RQT_GPS_SKYVIEW_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:include>
     ${RQT_GUI_CPP_EXTRA_INCLUDES}
     ${QT_GUI_CPP_EXTRA_INCLUDES}
@@ -152,6 +192,10 @@ install(TARGETS ${PROJECT_NAME}_app
 
 install(DIRECTORY include/
   DESTINATION include
+)
+
+install(FILES ${RQT_GPS_SKYVIEW_GENERATED_INCLUDE_DIR}/rqt_gps_skyview/upstream_headers.hpp
+  DESTINATION include/rqt_gps_skyview
 )
 
 install(DIRECTORY launch

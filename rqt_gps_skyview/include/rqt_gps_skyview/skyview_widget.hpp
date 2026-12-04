@@ -59,7 +59,8 @@
 #include <gps_msgs/msg/gps_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 
-#if __has_include(<qt_gui_cpp/settings.hpp>)
+#include <rqt_gps_skyview/upstream_headers.hpp>  // IWYU pragma: keep
+#if RQT_GPS_SKYVIEW_HAS_QT_GUI_CPP_SETTINGS_HPP
 #include <qt_gui_cpp/settings.hpp>
 #else
 #include "qt_gui_cpp/settings.h"

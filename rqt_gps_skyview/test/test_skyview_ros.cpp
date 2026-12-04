@@ -54,7 +54,8 @@
 #include <gps_msgs/msg/gps_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 
-#if __has_include(<rqt_gui_cpp/plugin.hpp>)
+#include <rqt_gps_skyview/upstream_headers.hpp>  // IWYU pragma: keep
+#if RQT_GPS_SKYVIEW_HAS_RQT_GUI_CPP_PLUGIN_HPP
 #include <rqt_gui_cpp/plugin.hpp>
 #else
 #include "rqt_gui_cpp/plugin.h"

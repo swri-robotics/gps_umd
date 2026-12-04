@@ -39,19 +39,20 @@
 #include <string>
 #include <type_traits>  // IWYU pragma: keep
 
-#if __has_include(<qt_gui_cpp/plugin_context.hpp>)
+#include <rqt_gps_skyview/upstream_headers.hpp>  // IWYU pragma: keep
+#if RQT_GPS_SKYVIEW_HAS_QT_GUI_CPP_PLUGIN_CONTEXT_HPP
 #include <qt_gui_cpp/plugin_context.hpp>  // IWYU pragma: keep
 #else
 #include "qt_gui_cpp/plugin_context.h"  // IWYU pragma: keep
 #endif
 
-#if __has_include(<qt_gui_cpp/settings.hpp>)
+#if RQT_GPS_SKYVIEW_HAS_QT_GUI_CPP_SETTINGS_HPP
 #include <qt_gui_cpp/settings.hpp>  // IWYU pragma: keep
 #else
 #include "qt_gui_cpp/settings.h"  // IWYU pragma: keep
 #endif
 
-#if __has_include(<rqt_gui_cpp/plugin.hpp>)
+#if RQT_GPS_SKYVIEW_HAS_RQT_GUI_CPP_PLUGIN_HPP
 #include <rqt_gui_cpp/plugin.hpp>
 #else
 #include "rqt_gui_cpp/plugin.h"

@@ -29,8 +29,9 @@
 #include <rqt_gps_skyview/skyplot_widget.hpp>
 
 #include <QtCore/QEvent>
+#include <QtCore/QPoint>
 #include <QtCore/QPointF>  // IWYU pragma: keep
-#include <QtCore/QRectF>
+#include <QtCore/QRect>
 #include <QtCore/QSize>
 #include <QtCore/Qt>
 #include <QtCore/QtGlobal>
@@ -170,23 +171,14 @@ constexpr double kLegendSwatchCornerRadius = 2.0;
 constexpr double kLegendMinSwatch = 8.0;
 constexpr double kLegendSwatchAscentScale = 0.85;
 
-// Qt 6 deprecated QMouseEvent::pos()/globalPos() in favor of floating-point
-// position()/globalPosition(); wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
+// Qt 6 deprecated QMouseEvent::pos() in favor of floating-point position();
+// wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
 QPointF mouse_local_pos(const QMouseEvent * event)
 {
 #if defined(QT_VERSION) && QT_VERSION >= 0x060000
   return event->position();
 #else
   return QPointF(event->pos());
-#endif
-}
-
-QPoint mouse_global_pos(const QMouseEvent * event)
-{
-#if defined(QT_VERSION) && QT_VERSION >= 0x060000
-  return event->globalPosition().toPoint();
-#else
-  return event->globalPos();
 #endif
 }
 
@@ -223,6 +215,11 @@ void SkyplotWidget::refreshAppearance()
 bool SkyplotWidget::event(QEvent * event)
 {
   const QEvent::Type ev_type = event->type();
+  if (ev_type == QEvent::ToolTip) {
+    const auto * help = static_cast<const QHelpEvent *>(event);
+    showTooltip(help->pos(), help->globalPos());
+    return true;
+  }
   bool is_dpi_or_screen = (ev_type == QEvent::ScreenChangeInternal);
 #if defined(QT_VERSION) && QT_VERSION >= 0x060600
   if (ev_type == QEvent::DevicePixelRatioChange) {
@@ -327,17 +324,40 @@ SkyplotWidget::PlotGeometry SkyplotWidget::plotGeometry() const
 
 // Walk markers in reverse paint order so clicking overlapping satellites hits
 // whichever marker was drawn on top (hovered > selected > used > higher PRN).
-std::optional<SatelliteInfo> SkyplotWidget::hitTest(double x, double y) const
+const SkyplotWidget::MarkerPosition * SkyplotWidget::markerAt(double x, double y) const
 {
   for (auto it = marker_positions_.rbegin(); it != marker_positions_.rend(); ++it) {
     const double dx = x - it->x;
     const double dy = y - it->y;
     const double hit_r = it->radius + kHitTestPad;
     if ((dx * dx + dy * dy) <= (hit_r * hit_r)) {
-      return it->sat;
+      return &*it;
     }
   }
-  return std::nullopt;
+  return nullptr;
+}
+
+std::optional<SatelliteInfo> SkyplotWidget::hitTest(double x, double y) const
+{
+  const MarkerPosition * marker = markerAt(x, y);
+  return marker != nullptr ? std::optional<SatelliteInfo>(marker->sat) : std::nullopt;
+}
+
+// Tooltips are shown here, for the QEvent::ToolTip Qt sends once the pointer
+// rests, rather than from mouseMoveEvent: re-showing the tip on every mouse
+// move moved its window each time and made hovering stutter. Passing the
+// marker's bounds makes Qt hide the tip once the pointer leaves the marker.
+void SkyplotWidget::showTooltip(const QPoint & pos, const QPoint & global_pos)
+{
+  const MarkerPosition * marker = markerAt(pos.x(), pos.y());
+  if (marker == nullptr) {
+    QToolTip::hideText();
+    return;
+  }
+  const double hit_r = marker->radius + kHitTestPad;
+  const QRectF bounds(marker->x - hit_r, marker->y - hit_r, 2.0 * hit_r, 2.0 * hit_r);
+  QToolTip::showText(
+    global_pos, format_satellite_tooltip(marker->sat), this, bounds.toAlignedRect());
 }
 
 void SkyplotWidget::mouseMoveEvent(QMouseEvent * event)
@@ -351,12 +371,6 @@ void SkyplotWidget::mouseMoveEvent(QMouseEvent * event)
     hovered_prn_ = hit_prn;
     setCursor(hit.has_value() ? Qt::PointingHandCursor : Qt::ArrowCursor);
     update();
-  }
-
-  if (hit.has_value()) {
-    QToolTip::showText(mouse_global_pos(event), format_satellite_tooltip(*hit), this);
-  } else {
-    QToolTip::hideText();
   }
 }
 

@@ -34,6 +34,7 @@
 
 #include <QtCore/QEvent>  // IWYU pragma: keep
 #include <QtCore/QObject>
+#include <QtCore/QPoint>
 #include <QtCore/QRectF>
 #include <QtCore/QSize>  // IWYU pragma: keep
 #include <QtGui/QMouseEvent>  // IWYU pragma: keep
@@ -113,7 +114,11 @@ private:
   };
 
   QPalette effectivePalette() const;
+  /// The bar under (x, y) from the last paint, or nullptr.
+  const BarHitbox * barAt(double x, double y) const;
   std::optional<SatelliteInfo> hitTest(double x, double y) const;
+  /// Show (or hide) the tooltip for the bar at pos; called for QEvent::ToolTip.
+  void showTooltip(const QPoint & pos, const QPoint & global_pos);
 
   std::optional<SkyviewSnapshot> snapshot_;
   ColorMode color_mode_{ColorMode::Snr};

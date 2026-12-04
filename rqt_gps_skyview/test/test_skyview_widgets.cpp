@@ -31,11 +31,13 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QEvent>
 #include <QtCore/QList>
+#include <QtCore/QPoint>
 #include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QtGlobal>
 #include <QtGui/QColor>
 #include <QtGui/QFont>
+#include <QtGui/QHelpEvent>
 #include <QtGui/QPalette>
 #include <QtGui/QPixmap>
 #include <QtWidgets/QApplication>
@@ -43,6 +45,8 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QTableWidget>  // IWYU pragma: keep
 #include <QtWidgets/QTableWidgetItem>  // IWYU pragma: keep
+#include <QtWidgets/QToolTip>
+#include <QtWidgets/QWidget>
 
 #include <cstdlib>
 #include <optional>
@@ -93,6 +97,24 @@ gps_msgs::msg::GPSFix sample_gps_fix()
   msg.status.satellite_visible_azimuth = {15, 110, 215, 290, 180, 55};
   msg.status.satellite_visible_snr = {46, 38, 17, 32, 41, 0};
   return msg;
+}
+
+// Send QEvent::ToolTip, as Qt does when the pointer rests, at each point of a
+// grid over the widget until the tooltip text contains `needle`. Returns that
+// text, or an empty string if no point produced it.
+QString find_tooltip(QWidget & widget, const QString & needle, int step)
+{
+  for (int y = 0; y < widget.height(); y += step) {
+    for (int x = 0; x < widget.width(); x += step) {
+      const QPoint pos(x, y);
+      QHelpEvent event(QEvent::ToolTip, pos, widget.mapToGlobal(pos));
+      QApplication::sendEvent(&widget, &event);
+      if (QToolTip::isVisible() && QToolTip::text().contains(needle)) {
+        return QToolTip::text();
+      }
+    }
+  }
+  return {};
 }
 
 class SkyviewWidgetsTest : public ::testing::Test
@@ -172,6 +194,35 @@ TEST_F(SkyviewWidgetsTest, SnrChartRendersAndScales)
   chart.setSelectedPrn(3);
   EXPECT_FALSE(chart.grab().isNull());
   EXPECT_EQ(chart.barCount(), 6u);
+}
+
+TEST_F(SkyviewWidgetsTest, TooltipsComeFromToolTipEvents)
+{
+  // Tooltips are shown for QEvent::ToolTip (pointer at rest), not on every
+  // mouse move; resting on a bar or marker names that satellite.
+  SnrChartWidget chart;
+  chart.resize(360, 200);
+  chart.setSnapshot(snapshot_from_gps_fix(sample_gps_fix()));
+  chart.show();
+  EXPECT_FALSE(chart.grab().isNull());  // Paints, laying out the bars.
+  EXPECT_TRUE(find_tooltip(chart, QStringLiteral("PRN "), 4).contains(QStringLiteral("dB-Hz")));
+
+  // A satellite the chart does not have, so a tip left over from the chart
+  // cannot satisfy this check.
+  auto msg = sample_gps_fix();
+  msg.status.satellites_visible = 1;
+  msg.status.satellite_visible_prn = {5};
+  msg.status.satellite_visible_z = {45};
+  msg.status.satellite_visible_azimuth = {90};
+  msg.status.satellite_visible_snr = {40};
+  SkyplotWidget plot;
+  plot.resize(420, 420);
+  plot.setSnapshot(snapshot_from_gps_fix(msg), TrailHistory::TrailMap{});
+  plot.show();
+  EXPECT_FALSE(plot.grab().isNull());  // Paints, placing the marker.
+  EXPECT_FALSE(find_tooltip(plot, QStringLiteral("PRN 5"), 3).isEmpty());
+
+  QToolTip::hideText();
 }
 
 TEST_F(SkyviewWidgetsTest, SkyviewWidgetInteractionAndSettings)

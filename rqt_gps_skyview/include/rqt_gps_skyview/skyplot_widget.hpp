@@ -34,6 +34,7 @@
 
 #include <QtCore/QEvent>  // IWYU pragma: keep
 #include <QtCore/QObject>
+#include <QtCore/QPoint>
 #include <QtCore/QSize>  // IWYU pragma: keep
 #include <QtCore/QString>
 #include <QtGui/QColor>
@@ -148,7 +149,11 @@ private:
   QPalette effectivePalette() const;
   SurfaceColors surfaceColors(const QPalette & palette) const;
   PlotGeometry plotGeometry() const;
+  /// The topmost marker under (x, y) from the last paint, or nullptr.
+  const MarkerPosition * markerAt(double x, double y) const;
   std::optional<SatelliteInfo> hitTest(double x, double y) const;
+  /// Show (or hide) the tooltip for the marker at pos; called for QEvent::ToolTip.
+  void showTooltip(const QPoint & pos, const QPoint & global_pos);
 
   void drawBackgroundAndGrid(
     QPainter & painter,

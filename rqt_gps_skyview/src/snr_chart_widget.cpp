@@ -29,6 +29,7 @@
 #include <rqt_gps_skyview/snr_chart_widget.hpp>
 
 #include <QtCore/QEvent>
+#include <QtCore/QPoint>
 #include <QtCore/QPointF>  // IWYU pragma: keep
 #include <QtCore/QRect>
 #include <QtCore/QSize>
@@ -122,23 +123,14 @@ constexpr double kPrnLabelOverflowX = 4.0;
 constexpr double kPrnLabelTopGap = 2.0;
 constexpr double kPrnLabelBottomPad = 3.0;
 
-// Qt 6 deprecated QMouseEvent::pos()/globalPos() in favor of floating-point
-// position()/globalPosition(); wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
+// Qt 6 deprecated QMouseEvent::pos() in favor of floating-point position();
+// wrap both for Qt 5 (Humble/Jazzy) and Qt 6.
 QPointF mouse_local_pos(const QMouseEvent * event)
 {
 #if defined(QT_VERSION) && QT_VERSION >= 0x060000
   return event->position();
 #else
   return QPointF(event->pos());
-#endif
-}
-
-QPoint mouse_global_pos(const QMouseEvent * event)
-{
-#if defined(QT_VERSION) && QT_VERSION >= 0x060000
-  return event->globalPosition().toPoint();
-#else
-  return event->globalPos();
 #endif
 }
 
@@ -176,6 +168,11 @@ void SnrChartWidget::refreshAppearance()
 bool SnrChartWidget::event(QEvent * event)
 {
   const QEvent::Type ev_type = event->type();
+  if (ev_type == QEvent::ToolTip) {
+    const auto * help = static_cast<const QHelpEvent *>(event);
+    showTooltip(help->pos(), help->globalPos());
+    return true;
+  }
   bool is_dpi_or_screen = (ev_type == QEvent::ScreenChangeInternal);
 #if defined(QT_VERSION) && QT_VERSION >= 0x060600
   if (ev_type == QEvent::DevicePixelRatioChange) {
@@ -242,15 +239,36 @@ bool SnrChartWidget::isDarkTheme() const
   return is_dark_palette(effectivePalette());
 }
 
-std::optional<SatelliteInfo> SnrChartWidget::hitTest(double x, double y) const
+const SnrChartWidget::BarHitbox * SnrChartWidget::barAt(double x, double y) const
 {
   const QPointF point(x, y);
   for (const auto & hitbox : bar_hitboxes_) {
     if (hitbox.rect.contains(point)) {
-      return hitbox.sat;
+      return &hitbox;
     }
   }
-  return std::nullopt;
+  return nullptr;
+}
+
+std::optional<SatelliteInfo> SnrChartWidget::hitTest(double x, double y) const
+{
+  const BarHitbox * hitbox = barAt(x, y);
+  return hitbox != nullptr ? std::optional<SatelliteInfo>(hitbox->sat) : std::nullopt;
+}
+
+// Tooltips are shown here, for the QEvent::ToolTip Qt sends once the pointer
+// rests, rather than from mouseMoveEvent: re-showing the tip on every mouse
+// move moved its window each time and made hovering stutter. Passing the
+// bar's rect makes Qt hide the tip once the pointer leaves that bar.
+void SnrChartWidget::showTooltip(const QPoint & pos, const QPoint & global_pos)
+{
+  const BarHitbox * hitbox = barAt(pos.x(), pos.y());
+  if (hitbox == nullptr) {
+    QToolTip::hideText();
+    return;
+  }
+  QToolTip::showText(
+    global_pos, format_satellite_tooltip(hitbox->sat), this, hitbox->rect.toAlignedRect());
 }
 
 void SnrChartWidget::mouseMoveEvent(QMouseEvent * event)
@@ -264,12 +282,6 @@ void SnrChartWidget::mouseMoveEvent(QMouseEvent * event)
     hovered_prn_ = hit_prn;
     setCursor(hit.has_value() ? Qt::PointingHandCursor : Qt::ArrowCursor);
     update();
-  }
-
-  if (hit.has_value()) {
-    QToolTip::showText(mouse_global_pos(event), format_satellite_tooltip(*hit), this);
-  } else {
-    QToolTip::hideText();
   }
 }
 

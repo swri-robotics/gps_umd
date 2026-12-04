@@ -30,12 +30,15 @@
 #define GPSD_CLIENT__GPSD_CLIENT_BASE_HPP_
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include <rclcpp/rclcpp.hpp>
@@ -327,6 +330,7 @@ protected:
       gps_close(&gps_data_);
       gps_opened_ = false;
     }
+    skyview_cache_ = {};
 
     gps_fix_pub_.reset();
     navsatfix_pub_.reset();
@@ -403,6 +407,7 @@ protected:
         RCLCPP_DEBUG(this->get_logger(), "Publishing raw GPSd report...");
         gpsd_raw_pub_->publish(raw_parser_->parseRaw(gps_data_, last_report_time));
       }
+      updateSkyviewCache();
     }
 
     if (!have_report || !parser_->isOnline(gps_data_)) {
@@ -463,6 +468,7 @@ private:
   {
     gps_close(&gps_data_);
     gps_opened_ = false;
+    skyview_cache_ = {};
     if (reconnecting()) {
       RCLCPP_WARN(
         this->get_logger(), "Lost the connection to GPSd at %s:%s; retrying every %.1f s",
@@ -506,6 +512,63 @@ private:
     return true;
   }
 
+  /* Keep the most recent SATELLITE_SET satellite data across DOP-only SKY reports.
+   *
+   * Some receivers (e.g. u-blox in UBX mode emitting UBX-NAV-SAT followed by
+   * UBX-NAV-DOP) cause GPSd to send a full SKY report and then a DOP-only SKY
+   * report (with no "satellites" / "nSat") in the same epoch. libgps zeroes
+   * gps_data_t::skyview, satellites_visible, and satellites_used on every SKY
+   * object even when nSat is absent, which would wipe the satellite list before
+   * extended_fix is published.
+   *
+   * SATELLITE_SET alone cannot tell the two kinds of SKY apart: libgps only
+   * clears it for a DOP-only SKY from GPSd 3.24 (upstream 683f4165, mid-API
+   * 13); older libgps sets it on every SKY, DOP-only or not. So the raw JSON
+   * line decides. A SKY that carries satellites names "nSat" (GPSd 3.22+,
+   * which reports zero satellites as "nSat":0 with no array) or "satellites"
+   * (every version); a DOP-only SKY has neither. A SKY that does carry
+   * satellites replaces the cache, so an explicit zero still clears it. With
+   * GPSd 3.20/3.21, which send neither key for zero satellites, that case
+   * looks DOP-only and the last list is kept.
+   */
+  static bool reportCarriesSatellites(const char * message)
+  {
+    const std::string_view line(message);
+    return line.find("\"nSat\"") != std::string_view::npos ||
+           line.find("\"satellites\"") != std::string_view::npos;
+  }
+
+  void updateSkyviewCache()
+  {
+    if ((gps_data_.set & SATELLITE_SET) != 0 && reportCarriesSatellites(message_)) {
+      const int visible = std::clamp(gps_data_.satellites_visible, 0, MAXCHANNELS);
+      std::copy_n(gps_data_.skyview, visible, skyview_cache_.skyview.begin());
+      skyview_cache_.satellites_visible = gps_data_.satellites_visible;
+      skyview_cache_.satellites_used = gps_data_.satellites_used;
+      skyview_cache_.valid = true;
+    } else {
+      const bool skyview_wiped =
+        skyview_cache_.valid &&
+        gps_data_.satellites_visible == 0 &&
+        skyview_cache_.satellites_visible > 0;
+      if (skyview_wiped) {
+        const int visible = std::clamp(skyview_cache_.satellites_visible, 0, MAXCHANNELS);
+        std::copy_n(skyview_cache_.skyview.begin(), visible, gps_data_.skyview);
+        gps_data_.satellites_visible = skyview_cache_.satellites_visible;
+        gps_data_.satellites_used = skyview_cache_.satellites_used;
+      }
+    }
+  }
+
+  using SatelliteT = std::remove_reference_t<decltype(std::declval<gps_data_t>().skyview[0])>;
+  struct SkyviewCache
+  {
+    std::array<SatelliteT, MAXCHANNELS> skyview{};
+    int satellites_visible{0};
+    int satellites_used{0};
+    bool valid{false};
+  };
+
   PublisherPtr<NodeT, gps_msgs::msg::GPSFix> gps_fix_pub_;
   PublisherPtr<NodeT, sensor_msgs::msg::NavSatFix> navsatfix_pub_;
   /// Null unless publish_gpsd_raw is set; doubles as the enabled flag.
@@ -522,6 +585,7 @@ private:
 
   struct gps_data_t gps_data_ {};
   bool gps_opened_{false};
+  SkyviewCache skyview_cache_{};
 
   /* Scratch for the raw JSON line gps_read() copies back, sized to libgps's
    * own buffer rather than to what a report should need.

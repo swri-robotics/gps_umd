@@ -33,6 +33,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -541,7 +542,9 @@ private:
   void updateSkyviewCache()
   {
     if ((gps_data_.set & SATELLITE_SET) != 0 && reportCarriesSatellites(message_)) {
-      const int visible = std::clamp(gps_data_.satellites_visible, 0, MAXCHANNELS);
+      // int64_t: satellites_visible is int through API 16, unsigned from 17.
+      const auto visible =
+        std::clamp<std::int64_t>(gps_data_.satellites_visible, 0, MAXCHANNELS);
       std::copy_n(gps_data_.skyview, visible, skyview_cache_.skyview.begin());
       skyview_cache_.satellites_visible = gps_data_.satellites_visible;
       skyview_cache_.satellites_used = gps_data_.satellites_used;
@@ -552,7 +555,8 @@ private:
         gps_data_.satellites_visible == 0 &&
         skyview_cache_.satellites_visible > 0;
       if (skyview_wiped) {
-        const int visible = std::clamp(skyview_cache_.satellites_visible, 0, MAXCHANNELS);
+        const auto visible =
+          std::clamp<std::int64_t>(skyview_cache_.satellites_visible, 0, MAXCHANNELS);
         std::copy_n(skyview_cache_.skyview.begin(), visible, gps_data_.skyview);
         gps_data_.satellites_visible = skyview_cache_.satellites_visible;
         gps_data_.satellites_used = skyview_cache_.satellites_used;
@@ -564,7 +568,9 @@ private:
   struct SkyviewCache
   {
     std::array<SatelliteT, MAXCHANNELS> skyview{};
-    int satellites_visible{0};
+    // The libgps member's own type (int through API 16, unsigned from 17), so
+    // copying it back into gps_data_t never converts.
+    decltype(gps_data_t::satellites_visible) satellites_visible{0};
     int satellites_used{0};
     bool valid{false};
   };

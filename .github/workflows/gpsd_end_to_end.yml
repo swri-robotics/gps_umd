@@ -4,13 +4,17 @@ name: gpsd end to end
 # connects to it over TCP exactly as it does in production, and the assertions
 # are made against messages that actually arrived on actual topics.
 #
-# Deliberately one version, not ten. The per-version workflows
+# Deliberately one version, not all of them. The per-version workflows
 # (gpsd_api_<M>v<m>.yml) carry the correctness argument for every supported API
 # pair using library-only tests, which need just libgps. What this job adds
 # is proof that the chain outside libgps works at all -- publishers advertised,
 # parameters read, message types resolved at runtime -- and that is not
 # version-specific. It also costs more: gpsfake needs the GPSd daemon and the
 # Python module, so this builds far more of GPSd than the others do.
+#
+# The version is 3.27.5, not the newest release, on purpose: it is the libgps
+# Ubuntu 26.04 ships, which is what Lyrical and Rolling build against. Move it
+# when that distribution's libgps moves, not when GPSd releases.
 #
 # Revisit if a version-specific end-to-end bug ever slips through.
 

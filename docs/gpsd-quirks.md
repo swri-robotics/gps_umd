@@ -28,7 +28,7 @@ compiling a whole test out — CMake probes the header with
 
 A version comparison compiles against the revision the messages came from and
 breaks against a distribution's libgps. The CI sweep therefore builds GPSd 3.24
-and 3.25 as well as the ten reference revisions, because those two bracket
+and 3.25 as well as every reference revision, because those two bracket
 changes that no version comparison can express.
 
 ## libgps decodes fewer report classes than GPSd emits
@@ -206,4 +206,4 @@ a misnomer.
 
 **GPSd:** the major version goes from 14 to 16. No release ever carried 15.
 
-**Here:** ten API pairs exist and no `GPSDRaw15v0` type does.
+**Here:** there is no `GPSDRaw15v0` type.

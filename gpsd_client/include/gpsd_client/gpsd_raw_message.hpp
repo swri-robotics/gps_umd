@@ -70,14 +70,17 @@
 #elif GPSD_API_MAJOR_VERSION == 16 && GPSD_API_MINOR_VERSION == 1
 #define GPSD_RAW_FILL_MAJOR 16
 #define GPSD_RAW_FILL_MINOR 1
+#elif GPSD_API_MAJOR_VERSION == 17 && GPSD_API_MINOR_VERSION == 0
+#define GPSD_RAW_FILL_MAJOR 17
+#define GPSD_RAW_FILL_MINOR 0
 #else
 // Newer than anything this generator knows about. Use the newest
 // available message; its fields are a subset of what the build's
 // gps.h declares, and every generated assignment is member-guarded,
 // so this compiles -- it just cannot carry members added later.
-#warning "Untested GPSd API version; falling back to the API 16.1 raw message"
-#define GPSD_RAW_FILL_MAJOR 16
-#define GPSD_RAW_FILL_MINOR 1
+#warning "Untested GPSd API version; falling back to the API 17.0 raw message"
+#define GPSD_RAW_FILL_MAJOR 17
+#define GPSD_RAW_FILL_MINOR 0
 #endif
 
 #if GPSD_RAW_FILL_MAJOR == 9 && GPSD_RAW_FILL_MINOR == 0
@@ -149,6 +152,13 @@ using GpsdRawMsg = gps_msgs::msg::GPSDRaw16v0;
 namespace gpsd_client
 {
 using GpsdRawMsg = gps_msgs::msg::GPSDRaw16v1;
+}  // namespace gpsd_client
+#elif GPSD_RAW_FILL_MAJOR == 17 && GPSD_RAW_FILL_MINOR == 0
+#include <gpsd_client/parsers/generated/gpsd_raw_fill_17v0.hpp>
+#define GPSD_RAW_MESSAGE_NAME "GPSDRaw17v0"
+namespace gpsd_client
+{
+using GpsdRawMsg = gps_msgs::msg::GPSDRaw17v0;
 }  // namespace gpsd_client
 #endif
 

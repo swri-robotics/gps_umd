@@ -47,6 +47,9 @@ jobs:
     container: ros:lyrical-ros-base
     env:
       # The GPSd this job builds against, and the API pair it must report.
+      # 3.27.5 rather than the newest release, on purpose: it is the libgps
+      # Ubuntu 26.04 ships, which Lyrical and Rolling build against. Move it
+      # when that distribution's libgps moves, not when GPSd releases.
       GPSD_VERSION: '3.27.5'
       GPSD_API: '16.1'
       # Leaks matter here: skipping gps_close() leaks libgps's private buffer

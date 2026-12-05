@@ -35,6 +35,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <gps_msgs/msg/gps_fix.hpp>
@@ -655,8 +656,15 @@ TEST(GpsdParser, ClampsInvalidSatelliteCounts)
   auto parser = makeParser();
 
   // Negative counts must neither throw from reserve() nor wrap uint16_t.
+  // satellites_used is int everywhere. satellites_visible is int through API
+  // 16 and unsigned from API 17, where it cannot be negative: a wrapped -1 is
+  // just a large count, which the overflow case below covers.
   gps_data_t negative = makeThreeDFix();
-  negative.satellites_visible = -1;
+  if constexpr (std::is_signed_v<decltype(negative.satellites_visible)>) {
+    negative.satellites_visible = -1;
+  } else {
+    negative.satellites_visible = 0;
+  }
   negative.satellites_used = -1;
   gps_msgs::msg::GPSFix fix_neg = parser->parseGpsFix(negative, rclcpp::Time(42, 0));
   EXPECT_EQ(fix_neg.status.satellites_visible, 0);

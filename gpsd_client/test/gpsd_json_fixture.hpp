@@ -36,7 +36,7 @@
 ///     extern int gps_unpack(const char *, struct gps_data_t *);
 ///
 /// and libgps exports it in every version this package supports (3.20 through
-/// 3.27.5, API 9 through 16.1). It is not a test-only side door: gps_read()
+/// 3.28, API 9 through 17.0). It is not a test-only side door: gps_read()
 /// calls it on the socket receive buffer (libgps/libgps_sock.c), so feeding it
 /// a JSON string exercises the same decode path a live client takes, without a
 /// daemon, a device, a socket, or any timing.
@@ -113,15 +113,16 @@ void setCharArray(char (& field)[N], std::string_view value)
 /// a SKY leaves both the fix and the skyview populated.
 ///
 /// Returns gps_unpack's status, but do not mistake that for validation.
-/// **No released GPSd propagates parse errors out of gps_unpack()**: through
-/// 3.27.5 its inner loop merely breaks on a failed segment and the function
-/// returns 0 regardless (libgps/libgps_sock.c). Truncated JSON, a string where
-/// a number belongs, and an unknown class all come back 0. Even the `set` mask
-/// is no help -- the TPV branch assigns STATUS_SET before checking whether the
-/// parse succeeded -- so libgps offers no reliable malformed-input signal at
-/// all. GPSd master has since added error propagation, hence returning the
-/// status rather than void: it will start being meaningful on some future
-/// release.
+/// **Before GPSd 3.28 (API 17), gps_unpack() does not propagate parse
+/// errors**: through 3.27.5 its inner loop merely breaks on a failed segment
+/// and the function returns 0 regardless (libgps/libgps_sock.c). Truncated
+/// JSON, a string where a number belongs, and an unknown class all come back
+/// 0. Even the `set` mask is no help -- the TPV branch assigns STATUS_SET
+/// before checking whether the parse succeeded -- so those libgps versions
+/// offer no reliable malformed-input signal at all. 3.28 returns -1 when its
+/// JSON reader rejects a segment, such as a string where a number belongs, but
+/// still returns 0 for an empty value or a missing closing brace, so even there
+/// the status cannot be relied on.
 ///
 /// The practical consequence is that a typo in fixture JSON fails as a
 /// confusing assertion about a value, not as a parse error. That is why the

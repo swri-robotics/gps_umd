@@ -199,6 +199,17 @@ class ManualExpectations(unittest.TestCase):
                                "arrives with API 16 (the never-released '15' stanza)")
             self.assertLacks((14, 0), 'GPSDFix', field, 'not present at API 14')
 
+    def test_api_17_additions(self):
+        # GPSd 3.28 (API 17): "add magnetic_dev ... to gps_data_t" (it lands in
+        # gps_fix_t, next to magnetic_var) and "add path_obf devconfig_t",
+        # which reaches both dev and every devices.list entry.
+        self.assertHas((17, 0), 'GPSDFix', 'magnetic_dev', 'added at API 17 (GPSd 3.28)')
+        self.assertLacks((16, 1), 'GPSDFix', 'magnetic_dev', 'not present at API 16.1')
+        for stem, field in (('GPSDDevconfig', 'path_obf'),
+                            ('GPSDRawDevices', 'list_path_obf')):
+            self.assertHas((17, 0), stem, field, 'added to devconfig_t at API 17')
+            self.assertLacks((16, 1), stem, field, 'not present at API 16.1')
+
     def test_api_14_satellite_additions(self):
         # "Add prRes, prRate, pr, and qualityInd to satellite_t" (API 14).
         for field in ('pr_res', 'pr_rate', 'pr', 'quality_ind'):
@@ -286,7 +297,7 @@ class ManualExpectations(unittest.TestCase):
             # AIS is never published, but the constant must survive, so a
             # consumer can detect an AIS report the message omits.
             self.assertIn('SET_AIS', constants)
-            self.assertEqual('SET_SPARTN' in constants, pair[0] == 16,
+            self.assertEqual('SET_SPARTN' in constants, pair >= (16, 0),
                              f'API {pair}: SPARTN_SET arrives with API 16')
             self.assertEqual('SET_EOF' in constants, pair >= (14, 0),
                              f'API {pair}: EOF_SET arrives with API 14')
@@ -604,7 +615,8 @@ class FieldTypes(unittest.TestCase):
             'online': 'builtin_interfaces/Time',   # timespec_t
             'skyview_time': 'builtin_interfaces/Time',
             'satellites_used': 'int32',
-            'satellites_visible': 'int32',
+            # satellites_visible is not stable: int -> unsigned at API 17.
+            # test_api_17_count_signedness pins both sides.
         },
         'GPSDFix': {
             'time': 'builtin_interfaces/Time',
@@ -655,6 +667,20 @@ class FieldTypes(unittest.TestCase):
                         actual[flat], ros_type + suffix,
                         f'API {pair[0]}.{pair[1]}: {flat} should be '
                         f'{ros_type}{suffix}, got {actual[flat]}')
+
+    def test_api_17_count_signedness(self):
+        # GPSd 3.28 (API 17) changed gps_data_t::satellites_visible and
+        # devices.ndevices from int to unsigned. Downstream code comparing
+        # either against a signed value changes behaviour, so the message must
+        # say which one it carries.
+        for pair in ALL_PAIRS:
+            actual = message_typed_fields(pair, 'GPSDRaw')
+            expected = 'uint32' if pair >= (17, 0) else 'int32'
+            for flat in ('satellites_visible', 'devices_ndevices'):
+                self.assertEqual(
+                    actual.get(flat), expected,
+                    f'API {pair[0]}.{pair[1]}: {flat} should be {expected} '
+                    '(int until API 16.1, unsigned from API 17.0)')
 
     def test_no_project_defined_sub_messages_remain(self):
         """

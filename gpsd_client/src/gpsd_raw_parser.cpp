@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <gpsd_client/gpsd_parser.hpp>
@@ -40,22 +41,18 @@ namespace gpsd_client
 
 std::size_t GpsdRawParser::skyviewCount(const gps_data_t & data)
 {
-  if (0 >= data.satellites_visible) {
-    return 0;
-  }
-  return std::min(
-    static_cast<std::size_t>(data.satellites_visible),
-    static_cast<std::size_t>(MAXCHANNELS));
+  // int64_t holds every value of both the int (API <= 16) and the unsigned
+  // (API 17+) declaration, so one clamp serves every version.
+  return static_cast<std::size_t>(
+    std::clamp<std::int64_t>(data.satellites_visible, 0, MAXCHANNELS));
 }
 
 std::size_t GpsdRawParser::deviceCount(const gps_data_t & data)
 {
-  if (0 >= data.devices.ndevices) {
-    return 0;
-  }
-  const std::size_t capacity =
+  constexpr std::int64_t capacity =
     sizeof(data.devices.list) / sizeof(data.devices.list[0]);
-  return std::min(static_cast<std::size_t>(data.devices.ndevices), capacity);
+  return static_cast<std::size_t>(
+    std::clamp<std::int64_t>(data.devices.ndevices, 0, capacity));
 }
 
 GpsdRawMsg GpsdRawParser::parseRaw(

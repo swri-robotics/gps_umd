@@ -50,7 +50,10 @@ namespace
 {
 int clampedVisibleSatellites(const gps_data_t & data)
 {
-  return std::clamp(data.satellites_visible, 0, MAXCHANNELS);
+  // satellites_visible is int through API 16 and unsigned from API 17. Clamp
+  // in int64_t, which holds every value of both, so neither deduces a
+  // mismatched std::clamp nor compares signed against unsigned.
+  return static_cast<int>(std::clamp<std::int64_t>(data.satellites_visible, 0, MAXCHANNELS));
 }
 
 int32_t toSatelliteInt(double value)

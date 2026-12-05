@@ -31,9 +31,12 @@
 
 #include <gpsd_client/gps.hpp>
 
-// Supports GPSd APIs 10 through 16. Per project convention, parsers are named
-// after the highest API version they support: when a newer GPSd API is
-// verified compatible, extend this guard and rename the class accordingly.
+// Supports GPSd API 10 and newer (verified through API 17). A parser class
+// exists per *layout* of what getFixStatus() reads, not per API version: API 9
+// keeps status in gps_data_t, API 10 on keeps it in gps_fix_t. A newer API that
+// leaves it there reuses this class -- only the factory's upper bound moves.
+// The name records the API this class was last renamed for, and is kept
+// rather than churned on every bump.
 #if GPSD_API_MAJOR_VERSION >= 10
 
 #include <gpsd_client/parsers/gpsd_parser_base.hpp>
@@ -41,7 +44,7 @@
 namespace gpsd_client
 {
 
-/// Parser for GPSd API versions 10-16 (GPSd 3.21 - 3.27).
+/// Parser for GPSd API versions 10 and newer (GPSd 3.21 - 3.28 verified).
 class GpsdParserV16 : public GpsdParserBase
 {
 public:

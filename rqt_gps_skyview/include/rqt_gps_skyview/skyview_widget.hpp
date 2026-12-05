@@ -227,6 +227,7 @@ public:
   QLabel * satCountLabel() const noexcept {return sat_count_label_;}
   QLabel * positionLabel() const noexcept {return position_label_;}
   QLabel * dopLabel() const noexcept {return dop_label_;}
+  QLabel * timeLabel() const noexcept {return time_label_;}
   QLabel * rateLabel() const noexcept {return rate_label_;}
 
   /// Synchronize satellite selection across skyplot, SNR chart, and satellite table.
@@ -263,7 +264,7 @@ private:
   void updateTable(const SkyviewSnapshot & snapshot);
   /// One summary bar field as rich text: a muted name, then the value in bold.
   QString summaryField(const QString & name, const QString & value) const;
-  /// Fill the satellite count, position and DOP labels (empty without a snapshot).
+  /// Fill the satellite count, position, DOP and GPS time labels (empty without a snapshot).
   void updateSummaryFields(const std::optional<SkyviewSnapshot> & snapshot);
   /// Create a new table row's items; prn_occurrence tells repeated PRNs apart.
   void insertTableRowItems(int row, int prn_occurrence);
@@ -330,6 +331,7 @@ private:
   QLabel * sat_count_label_{nullptr};
   QLabel * position_label_{nullptr};
   QLabel * dop_label_{nullptr};
+  QLabel * time_label_{nullptr};
   QLabel * rate_label_{nullptr};
 
   QSplitter * main_splitter_{nullptr};

@@ -29,8 +29,10 @@
 #include <rqt_gps_skyview/skyview_data.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <unordered_set>
 
 #include <std_msgs/msg/header.hpp>
@@ -43,6 +45,8 @@ namespace
 
 constexpr double kDegToRad = M_PI / 180.0;
 constexpr double kNanosecToSec = 1e-9;
+constexpr double kMaxDisplayableGpsTimeSec = 253402300799.0;  // 9999-12-31 23:59:59 UTC
+constexpr std::size_t kGpsTimeBufferSize = 32;
 
 constexpr int32_t kMinElevationDeg = 0;
 constexpr int32_t kMaxElevationDeg = 90;
@@ -361,6 +365,29 @@ std::pair<double, double> polar_to_xy(
   return {x, y};
 }
 
+std::string format_gps_time(double gps_time_sec)
+{
+  if (!std::isfinite(gps_time_sec) || gps_time_sec <= 0.0 ||
+    gps_time_sec > kMaxDisplayableGpsTimeSec)
+  {
+    return {};
+  }
+
+  const auto whole_sec = static_cast<std::time_t>(std::floor(gps_time_sec));
+  std::tm utc_tm{};
+  if (gmtime_r(&whole_sec, &utc_tm) == nullptr) {
+    return {};
+  }
+
+  std::array<char, kGpsTimeBufferSize> buffer{};
+  const std::size_t written = std::strftime(
+    buffer.data(), buffer.size(), "%Y-%m-%d %H:%M:%S UTC", &utc_tm);
+  if (written == 0) {
+    return {};
+  }
+  return std::string(buffer.data(), written);
+}
+
 SkyviewSnapshot snapshot_from_gps_status(
   const gps_msgs::msg::GPSStatus & msg,
   std::optional<double> received_monotonic)
@@ -424,6 +451,7 @@ SkyviewSnapshot snapshot_from_gps_fix(
   snapshot.hdop = positive_finite_or_none(msg.hdop);
   snapshot.vdop = positive_finite_or_none(msg.vdop);
   snapshot.pdop = positive_finite_or_none(msg.pdop);
+  snapshot.gps_time = positive_finite_or_none(msg.time);
   return snapshot;
 }
 

@@ -57,9 +57,10 @@ namespace rqt_gps_skyview
 /// Polar skyplot displaying GNSS satellite elevation, azimuth, fix usage, and sky trails.
 ///
 /// Renders an equidistant polar projection (90 deg zenith at center, 0 deg horizon at
-/// the outer ring, North up, azimuth clockwise). Filled markers represent satellites
-/// used in the navigation fix; outlined markers represent visible-only satellites.
-/// Hovering shows a satellite tooltip and left-clicking emits satelliteSelected().
+/// the outer ring, North up, azimuth clockwise). Filled circular markers represent
+/// satellites used in the navigation fix; smaller outlined rounded-square markers
+/// represent visible-only satellites. Hovering shows a satellite tooltip and
+/// left-clicking emits satelliteSelected().
 class SkyplotWidget : public QWidget
 {
   Q_OBJECT

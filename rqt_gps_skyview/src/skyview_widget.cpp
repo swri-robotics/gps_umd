@@ -114,6 +114,7 @@ constexpr double kMinRateSpanSec = 1e-6;
 constexpr int kLatLonPrecision = 6;
 constexpr int kAltitudePrecision = 1;
 constexpr int kDopPrecision = 2;
+constexpr int kGpsTimeTooltipPrecision = 3;
 // Summary bar field names are this far from the text color toward the
 // window color; the values keep the full text color.
 constexpr double kSummaryNameMix = 0.45;
@@ -502,6 +503,11 @@ void SkyviewWidget::buildUi()
   dop_label_->setTextFormat(Qt::RichText);
   dop_label_->setVisible(false);
   summary_layout->addWidget(dop_label_);
+
+  time_label_ = new QLabel(QString(), summary_frame);
+  time_label_->setTextFormat(Qt::RichText);
+  time_label_->setVisible(false);
+  summary_layout->addWidget(time_label_);
 
   summary_layout->addStretch(1);
 
@@ -1193,6 +1199,20 @@ void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & s
   }
   dop_label_->setText(dop_parts.join(separator));
   dop_label_->setVisible(!dop_parts.isEmpty());
+
+  QString time_text;
+  QString time_tooltip;
+  if (snapshot.has_value() && snapshot->gps_time.has_value()) {
+    const std::string formatted = format_gps_time(*snapshot->gps_time);
+    if (!formatted.empty()) {
+      time_text = summaryField(QStringLiteral("Time"), QString::fromStdString(formatted));
+      time_tooltip = QStringLiteral("Reported GPS time (%1 s)")
+        .arg(*snapshot->gps_time, 0, 'f', kGpsTimeTooltipPrecision);
+    }
+  }
+  time_label_->setText(time_text);
+  time_label_->setToolTip(time_tooltip);
+  time_label_->setVisible(!time_text.isEmpty());
 }
 
 void SkyviewWidget::updateRateAndAge(const std::vector<double> & arrivals)

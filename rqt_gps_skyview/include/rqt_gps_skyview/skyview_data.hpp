@@ -124,6 +124,7 @@ struct SkyviewSnapshot
   std::optional<double> hdop;         ///< Horizontal DOP (GPSFix only, > 0).
   std::optional<double> vdop;         ///< Vertical DOP (GPSFix only, > 0).
   std::optional<double> pdop;         ///< Position DOP (GPSFix only, > 0).
+  std::optional<double> gps_time;     ///< Receiver-reported GPS time in Unix seconds (GPSFix, > 0).
 };
 
 /// @return True when @p msg_type is a supported GPSFix or GPSStatus ROS 2 message type.
@@ -178,6 +179,10 @@ std::pair<double, double> polar_to_xy(
   double center_x,
   double center_y,
   double radius);
+
+/// Format a receiver-reported GPS Unix timestamp (seconds) as UTC text
+/// ("YYYY-MM-DD HH:MM:SS UTC"), or an empty string when invalid/out of range.
+std::string format_gps_time(double gps_time_sec);
 
 /// Convert a gps_msgs/msg/GPSStatus message into a normalized SkyviewSnapshot.
 ///

@@ -435,6 +435,34 @@ TEST_F(SkyviewWidgetsTest, MapvizDarkModeAndDpiSwitches)
   standalone_widget.shutdownPlugin();
 }
 
+TEST_F(SkyviewWidgetsTest, DisplaysAndClearsGpsTime)
+{
+  SkyviewWidget widget(nullptr);
+  widget.resize(960, 560);
+
+  EXPECT_TRUE(widget.timeLabel()->isHidden());
+
+  auto msg = sample_gps_fix();
+  msg.time = 1796354853.25;
+  widget.applySnapshot(snapshot_from_gps_fix(msg));
+  EXPECT_FALSE(widget.timeLabel()->isHidden());
+  EXPECT_TRUE(widget.timeLabel()->text().contains(QStringLiteral("Time")));
+  EXPECT_TRUE(widget.timeLabel()->text().contains(QStringLiteral("2026-12-04 03:27:33 UTC")));
+  EXPECT_TRUE(widget.timeLabel()->toolTip().contains(QStringLiteral("1796354853.250")));
+
+  msg.time = 0.0;
+  widget.applySnapshot(snapshot_from_gps_fix(msg));
+  EXPECT_TRUE(widget.timeLabel()->isHidden());
+
+  msg.time = 1796354853.0;
+  widget.applySnapshot(snapshot_from_gps_fix(msg));
+  EXPECT_FALSE(widget.timeLabel()->isHidden());
+
+  widget.clearDisplay();
+  EXPECT_TRUE(widget.timeLabel()->isHidden());
+  widget.shutdownPlugin();
+}
+
 int main(int argc, char ** argv)
 {
   if (std::getenv("QT_QPA_PLATFORM") == nullptr) {

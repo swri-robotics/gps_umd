@@ -45,6 +45,7 @@ using rqt_gps_skyview::SatelliteInfo;
 using rqt_gps_skyview::SkyviewSnapshot;
 using rqt_gps_skyview::TrailHistory;
 using rqt_gps_skyview::constellation_rgb;
+using rqt_gps_skyview::format_gps_time;
 using rqt_gps_skyview::infer_constellation;
 using rqt_gps_skyview::kSnrColorFair;
 using rqt_gps_skyview::kSnrColorGood;
@@ -316,4 +317,30 @@ TEST(SkyviewDataTest, FixDimensionFromAltitude)
   snap = snapshot_from_gps_status(status, 1.0);
   EXPECT_FALSE(snap.fix_dimension.has_value());
   EXPECT_EQ(snap.fix_status_label, "DGPS Fix");
+}
+
+TEST(SkyviewDataTest, GpsTimeExtractionAndFormatting)
+{
+  EXPECT_EQ(format_gps_time(1796354853.0), "2026-12-04 03:27:33 UTC");
+  EXPECT_EQ(format_gps_time(1796354853.75), "2026-12-04 03:27:33 UTC");
+  EXPECT_TRUE(format_gps_time(0.0).empty());
+  EXPECT_TRUE(format_gps_time(-10.0).empty());
+  EXPECT_TRUE(format_gps_time(std::numeric_limits<double>::quiet_NaN()).empty());
+  EXPECT_TRUE(format_gps_time(std::numeric_limits<double>::infinity()).empty());
+  EXPECT_TRUE(format_gps_time(1e15).empty());
+
+  gps_msgs::msg::GPSFix msg;
+  msg.time = 1796354853.25;
+  SkyviewSnapshot snap = snapshot_from_gps_fix(msg, 1.0);
+  ASSERT_TRUE(snap.gps_time.has_value());
+  EXPECT_DOUBLE_EQ(*snap.gps_time, 1796354853.25);
+
+  msg.time = 0.0;
+  EXPECT_FALSE(snapshot_from_gps_fix(msg, 1.0).gps_time.has_value());
+
+  msg.time = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(snapshot_from_gps_fix(msg, 1.0).gps_time.has_value());
+
+  gps_msgs::msg::GPSStatus status;
+  EXPECT_FALSE(snapshot_from_gps_status(status, 1.0).gps_time.has_value());
 }

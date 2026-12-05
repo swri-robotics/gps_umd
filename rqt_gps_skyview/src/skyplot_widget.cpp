@@ -73,6 +73,7 @@ constexpr double kPrefHintEmScale = 26.0;
 
 constexpr double kDegreeFontScale = 0.82;
 constexpr double kMarkerFontScale = 0.82;
+constexpr double kUnusedMarkerFontScale = 0.74;
 constexpr double kLegendFontScale = 0.82;
 
 constexpr double kDegreeLabelPad = 4.0;
@@ -130,6 +131,8 @@ constexpr double kMarkerLabelPad = 3.0;
 constexpr double kMaxMarkerEmScale = 1.15;
 constexpr double kMaxMarkerRadiusRatio = 0.14;
 constexpr double kMarkerRadiusRatio = 0.085;
+constexpr double kUnusedMarkerScale = 0.85;
+constexpr double kUnusedCornerRadiusRatio = 0.30;
 constexpr double kSelectionRingPad = 3.8;
 constexpr double kSelectionRingWidth = 2.6;
 constexpr double kUsedBorderWidth = 1.6;
@@ -625,8 +628,9 @@ void SkyplotWidget::drawSatellites(
   bool dark)
 {
   const double base_em = std::max(kMinBaseEm, QFontMetricsF(font()).height());
-  const QFont marker_font = scaled_font(font(), kMarkerFontScale, true);
-  const QFontMetricsF metrics(marker_font);
+  const QFont used_font = scaled_font(font(), kMarkerFontScale, true);
+  const QFont unused_font = scaled_font(font(), kUnusedMarkerFontScale, false);
+  const QFontMetricsF metrics(used_font);
   const double min_marker_r = std::max(
     kMinMarkerRadius,
     metrics.horizontalAdvance(QStringLiteral("336")) * 0.5 + kMarkerLabelPad);
@@ -634,7 +638,8 @@ void SkyplotWidget::drawSatellites(
     min_marker_r, std::min(base_em * kMaxMarkerEmScale, geom.radius * kMaxMarkerRadiusRatio));
   const double marker_r = std::clamp(
     geom.radius * kMarkerRadiusRatio, min_marker_r, max_marker_r);
-  painter.setFont(marker_font);
+  const double unused_r = marker_r * kUnusedMarkerScale;
+  const double unused_corner_r = unused_r * kUnusedCornerRadiusRatio;
 
   // Draw low-priority markers first so hovered, selected, and fix-used
   // satellites always render cleanly on top when markers overlap.
@@ -658,7 +663,8 @@ void SkyplotWidget::drawSatellites(
       static_cast<double>(*sat.elevation),
       static_cast<double>(*sat.azimuth),
       geom.cx, geom.cy, geom.radius);
-    marker_positions_.push_back(MarkerPosition{sat, sx, sy, marker_r});
+    const double sat_r = sat.used ? marker_r : unused_r;
+    marker_positions_.push_back(MarkerPosition{sat, sx, sy, sat_r});
 
     const RgbColor rgb = satellite_rgb(sat, color_mode_);
     const QColor base_color(rgb.r, rgb.g, rgb.b);
@@ -669,32 +675,43 @@ void SkyplotWidget::drawSatellites(
     if (is_active) {
       painter.setPen(QPen(colors.accent, kSelectionRingWidth, Qt::SolidLine));
       painter.setBrush(Qt::NoBrush);
-      painter.drawEllipse(
-        QPointF(sx, sy), marker_r + kSelectionRingPad, marker_r + kSelectionRingPad);
+      const double ring_r = sat_r + kSelectionRingPad;
+      if (sat.used) {
+        painter.drawEllipse(QPointF(sx, sy), ring_r, ring_r);
+      } else {
+        const double ring_corner_r = unused_corner_r + kSelectionRingPad * kUnusedCornerRadiusRatio;
+        painter.drawRoundedRect(
+          QRectF(sx - ring_r, sy - ring_r, ring_r * 2.0, ring_r * 2.0),
+          ring_corner_r, ring_corner_r);
+      }
     }
 
     QColor text_color;
     if (sat.used) {
+      painter.setFont(used_font);
       painter.setPen(QPen(colors.text, kUsedBorderWidth, Qt::SolidLine));
       painter.setBrush(QBrush(base_color));
       painter.drawEllipse(QPointF(sx, sy), marker_r, marker_r);
       text_color = contrasting_text_color(rgb);
     } else {
+      painter.setFont(unused_font);
       const QColor fill(
         rgb.r, rgb.g, rgb.b, dark ? kUnusedFillDarkAlpha : kUnusedFillLightAlpha);
       painter.setPen(QPen(base_color, kUnusedBorderWidth, Qt::SolidLine));
       painter.setBrush(QBrush(fill));
-      painter.drawEllipse(QPointF(sx, sy), marker_r, marker_r);
+      painter.drawRoundedRect(
+        QRectF(sx - unused_r, sy - unused_r, unused_r * 2.0, unused_r * 2.0),
+        unused_corner_r, unused_corner_r);
       text_color = colors.text;
     }
 
     painter.setPen(text_color);
-    const double text_half_w = marker_r + kMarkerTextExtraHalfWidth;
+    const double text_half_w = sat_r + kMarkerTextExtraHalfWidth;
     const QRectF text_rect(
       sx - text_half_w,
-      sy - marker_r,
+      sy - sat_r,
       text_half_w * 2.0,
-      marker_r * 2.0);
+      sat_r * 2.0);
     painter.drawText(text_rect, Qt::AlignCenter, QString::number(sat.prn));
   }
 }
@@ -772,11 +789,15 @@ void SkyplotWidget::drawLegend(
     QStringLiteral("Used"));
 
   const double cy1 = cy0 + row_h;
+  const double vis_r = dot_r * kUnusedMarkerScale;
+  const double vis_corner_r = vis_r * kUnusedCornerRadiusRatio;
   const QColor legend_sample_color(sample_rgb.r, sample_rgb.g, sample_rgb.b);
   painter.setPen(QPen(legend_sample_color, kLegendVisibleDotBorderWidth, Qt::SolidLine));
   painter.setBrush(
     QBrush(QColor(sample_rgb.r, sample_rgb.g, sample_rgb.b, kUnusedFillLightAlpha)));
-  painter.drawEllipse(QPointF(x0 + dot_r, cy1), dot_r, dot_r);
+  painter.drawRoundedRect(
+    QRectF(x0 + dot_r - vis_r, cy1 - vis_r, vis_r * 2.0, vis_r * 2.0),
+    vis_corner_r, vis_corner_r);
   painter.setPen(text_color);
   painter.drawText(
     QRectF(

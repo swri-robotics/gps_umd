@@ -455,7 +455,7 @@ void SkyviewWidget::buildUi()
   theme_combo_->addItem(QStringLiteral("Light"), QStringLiteral("light"));
   theme_combo_->addItem(QStringLiteral("Dark"), QStringLiteral("dark"));
   theme_combo_->setToolTip(
-    QStringLiteral("Select Mapviz-matched System, Light, or Dark theme"));
+    QStringLiteral("Select theme: System, Light, or Dark"));
   connect(
     theme_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
     this, &SkyviewWidget::onThemeModeChanged);
@@ -785,13 +785,13 @@ bool SkyviewWidget::showTrails() const
 QPalette SkyviewWidget::activePalette() const
 {
   if (theme_mode_ == ThemeMode::Dark) {
-    return mapviz_palette(true);
+    return skyview_palette(true);
   }
   if (theme_mode_ == ThemeMode::Light) {
-    return mapviz_palette(false);
+    return skyview_palette(false);
   }
   if (standalone_) {
-    return mapviz_palette(system_prefers_dark());
+    return skyview_palette(system_prefers_dark());
   }
   if (QApplication::instance() != nullptr) {
     return QApplication::palette();
@@ -814,7 +814,7 @@ void SkyviewWidget::refreshAppearance()
 
   if (standalone_ && app != nullptr) {
     app->setPalette(active_pal);
-    app->setStyleSheet(mapviz_stylesheet(active_pal, current_font));
+    app->setStyleSheet(skyview_stylesheet(active_pal, current_font));
     setStyleSheet(QString());
     setPalette(QPalette());
     skyplot_->setThemePalette(std::nullopt);
@@ -822,14 +822,14 @@ void SkyviewWidget::refreshAppearance()
     sat_table_->setPalette(QPalette());
   } else if (theme_mode_ != ThemeMode::System) {
     setAutoFillBackground(true);
-    setStyleSheet(mapviz_stylesheet(active_pal, current_font));
+    setStyleSheet(skyview_stylesheet(active_pal, current_font));
     setPalette(active_pal);
     skyplot_->setThemePalette(active_pal);
     snr_chart_->setThemePalette(active_pal);
     sat_table_->setPalette(active_pal);
   } else {
     setAutoFillBackground(true);
-    setStyleSheet(mapviz_stylesheet(active_pal, current_font));
+    setStyleSheet(skyview_stylesheet(active_pal, current_font));
     setPalette(QPalette());
     skyplot_->setThemePalette(active_pal);
     snr_chart_->setThemePalette(active_pal);

@@ -258,9 +258,9 @@ bool system_prefers_dark()
   return is_dark_palette(base);
 }
 
-// Build a complete QPalette (active + disabled groups) matching Mapviz's light
+// Build a complete QPalette (active + disabled groups) for the built-in light
 // and dark themes so native Qt controls harmonize with custom-painted widgets.
-QPalette mapviz_palette(bool dark)
+QPalette skyview_palette(bool dark)
 {
   QColor window;
   QColor text;
@@ -344,7 +344,7 @@ QPalette mapviz_palette(bool dark)
   return palette;
 }
 
-QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
+QString skyview_stylesheet(const QPalette & palette, const QFont & font)
 {
   const bool dark = is_dark_palette(palette);
   const QColor window = palette.color(QPalette::Active, QPalette::Window);

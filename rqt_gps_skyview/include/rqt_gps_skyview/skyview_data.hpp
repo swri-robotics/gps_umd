@@ -80,12 +80,12 @@ struct RgbColor
   }
 };
 
-// RGB tuples for SNR quality bands (dB-Hz), harmonized with Mapviz colors.
+// RGB tuples for SNR quality bands (dB-Hz).
 inline constexpr RgbColor kSnrColorNone{128U, 136U, 149U};    // No SNR / 0 dB
-inline constexpr RgbColor kSnrColorWeak{229U, 72U, 77U};      // < 20 dB (Mapviz #e5484d)
+inline constexpr RgbColor kSnrColorWeak{229U, 72U, 77U};      // < 20 dB
 inline constexpr RgbColor kSnrColorFair{227U, 152U, 42U};     // 20 - 29 dB
 inline constexpr RgbColor kSnrColorGood{123U, 184U, 50U};     // 30 - 39 dB
-inline constexpr RgbColor kSnrColorStrong{47U, 191U, 74U};    // >= 40 dB (Mapviz #2fbf4a)
+inline constexpr RgbColor kSnrColorStrong{47U, 191U, 74U};    // >= 40 dB
 
 /// Normalized state for a single visible GNSS satellite.
 struct SatelliteInfo

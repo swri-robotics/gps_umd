@@ -12,7 +12,7 @@ This package is intentionally kept outside the `gps_umd` metapackage so headless
 - **SNR bar chart**: Live C/N0 bar chart synchronized with skyplot and table selection.
 - **Satellite table**: Sortable table showing PRN, inferred constellation (from NMEA/GPSd PRN ranges), used flag, elevation, azimuth, and SNR.
 - **Color modes**: Switch between SNR signal-strength bands and inferred GNSS constellation colors.
-- **Mapviz-matched theming & high-DPI**: Supports `System`, `Light`, and `Dark` themes matching Mapviz's light/dark palettes, adapts live to OS color scheme and host `rqt` palette changes, and rescales layout, skyplot, SNR chart, and table metrics dynamically on DPI and font changes.
+- **Light/dark theming & high-DPI**: Supports `System`, `Light`, and `Dark` themes, adapts live to OS color scheme and host `rqt` palette changes, and rescales layout, skyplot, SNR chart, and table metrics dynamically on DPI and font changes.
 - **Sky tracks**: Optional historical trail overlay showing satellite paths across the sky.
 - **Fix summary**: Displays fix status badge, used/visible counts, message rate/age, and (for `GPSFix`) position and HDOP/VDOP/PDOP.
 - **Flexible topic discovery & QoS**: Automatically discovers `GPSFix` and `GPSStatus` topics, connects to both `RELIABLE` and `BEST_EFFORT` publishers, and waits automatically if a topic passed on the command line starts publishing later.

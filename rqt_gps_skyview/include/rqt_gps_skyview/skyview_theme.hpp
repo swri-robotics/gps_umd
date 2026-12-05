@@ -27,7 +27,7 @@
 // *****************************************************************************
 
 /// @file skyview_theme.hpp
-/// @brief Mapviz-matched light/dark palettes, font-scaled QSS generation, and
+/// @brief Built-in light/dark palettes, font-scaled QSS generation, and
 ///        shared color/tooltip helpers for rqt_gps_skyview widgets.
 
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_THEME_HPP_
@@ -49,8 +49,8 @@ namespace rqt_gps_skyview
 enum class ThemeMode
 {
   System,  ///< Follow OS color scheme (standalone) or host rqt palette (embedded).
-  Light,   ///< Force Mapviz light palette.
-  Dark     ///< Force Mapviz dark palette.
+  Light,   ///< Force built-in light palette.
+  Dark     ///< Force built-in dark palette.
 };
 
 /// Serialize a ThemeMode to its settings key string ("system", "light", or "dark").
@@ -77,11 +77,11 @@ void capture_desktop_palette();
 /// @return True when the OS desktop prefers a dark color scheme.
 bool system_prefers_dark();
 
-/// Build a QPalette matching Mapviz's light or dark theme colors.
-QPalette mapviz_palette(bool dark);
+/// Build a QPalette for the built-in light or dark theme colors.
+QPalette skyview_palette(bool dark);
 
-/// Build font-scaled Mapviz-style QSS derived from @p palette and @p font metrics.
-QString mapviz_stylesheet(const QPalette & palette, const QFont & font);
+/// Build font-scaled QSS derived from @p palette and @p font metrics.
+QString skyview_stylesheet(const QPalette & palette, const QFont & font);
 
 /// Build QSS styling for the fix-status badge under severity @p level.
 QString status_badge_qss(

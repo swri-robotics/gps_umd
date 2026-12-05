@@ -28,7 +28,7 @@
 
 /// @file skyview_widget.hpp
 /// @brief Composite rqt widget coordinating ROS 2 topic discovery/subscription,
-///        the polar skyplot, SNR chart, satellite table, and Mapviz theming.
+///        the polar skyplot, SNR chart, satellite table, and light/dark theming.
 
 #ifndef RQT_GPS_SKYVIEW__SKYVIEW_WIDGET_HPP_
 #define RQT_GPS_SKYVIEW__SKYVIEW_WIDGET_HPP_
@@ -124,7 +124,7 @@ public:
   ///
   /// @param node rclcpp Node used for graph discovery and subscriptions (may be null in tests).
   /// @param initial_topic Optional CLI topic; takes precedence over restored settings.
-  /// @param standalone When true, applies Mapviz styling to the entire QApplication.
+  /// @param standalone When true, applies theme styling to the entire QApplication.
   /// @param parent Optional Qt parent widget.
   explicit SkyviewWidget(
     const rclcpp::Node::SharedPtr & node,
@@ -134,7 +134,7 @@ public:
 
   ~SkyviewWidget() override;
 
-  /// Switch between Mapviz-matched System, Light, and Dark themes.
+  /// Switch between System, Light, and Dark themes.
   void setThemeMode(ThemeMode mode);
 
   /// Switch theme by settings string ("system", "light", or "dark").

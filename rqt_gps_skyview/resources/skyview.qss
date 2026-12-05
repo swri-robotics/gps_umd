@@ -1,7 +1,7 @@
-/* Mapviz-matched Qt Style Sheet template for rqt_gps_skyview.
+/* Qt Style Sheet template for rqt_gps_skyview.
  *
  * Double-brace placeholders are substituted at runtime by
- * mapviz_stylesheet() in src/skyview_theme.cpp using the active QPalette
+ * skyview_stylesheet() in src/skyview_theme.cpp using the active QPalette
  * (System, Light, or Dark) and font-height-scaled metrics.
  */
 

@@ -74,7 +74,7 @@ using rqt_gps_skyview::SnrChartWidget;
 using rqt_gps_skyview::ThemeMode;
 using rqt_gps_skyview::TrailHistory;
 using rqt_gps_skyview::format_satellite_tooltip;
-using rqt_gps_skyview::mapviz_palette;
+using rqt_gps_skyview::skyview_palette;
 using rqt_gps_skyview::snapshot_from_gps_fix;
 using rqt_gps_skyview::snapshot_from_gps_status;
 
@@ -374,10 +374,10 @@ TEST_F(SkyviewWidgetsTest, TableUpdatesRowsInPlace)
   widget.shutdownPlugin();
 }
 
-TEST_F(SkyviewWidgetsTest, MapvizDarkModeAndDpiSwitches)
+TEST_F(SkyviewWidgetsTest, ThemeDarkModeAndDpiSwitches)
 {
-  const QPalette light = mapviz_palette(false);
-  const QPalette dark = mapviz_palette(true);
+  const QPalette light = skyview_palette(false);
+  const QPalette dark = skyview_palette(true);
   EXPECT_EQ(light.color(QPalette::Window), QColor(0xF1, 0xF3, 0xF6));
   EXPECT_EQ(dark.color(QPalette::Window), QColor(0x1F, 0x22, 0x28));
 
@@ -435,7 +435,7 @@ TEST_F(SkyviewWidgetsTest, MapvizDarkModeAndDpiSwitches)
   EXPECT_FALSE(widget.grab().isNull());
   widget.shutdownPlugin();
 
-  // Standalone mode applies Mapviz palette application-wide.
+  // Standalone mode applies the theme palette application-wide.
   SkyviewWidget standalone_widget(nullptr, {}, true);
   standalone_widget.setThemeMode(ThemeMode::Dark);
   EXPECT_EQ(QApplication::palette().color(QPalette::Window), dark.color(QPalette::Window));
@@ -480,8 +480,8 @@ TEST_F(SkyviewWidgetsTest, QssTemplatesResolveAllTokens)
     "none", "warn", "good", "augmented", "rtk", "idle"
   };
   for (const bool dark : modes) {
-    const QPalette pal = mapviz_palette(dark);
-    const QString qss = rqt_gps_skyview::mapviz_stylesheet(pal, font);
+    const QPalette pal = skyview_palette(dark);
+    const QString qss = rqt_gps_skyview::skyview_stylesheet(pal, font);
     EXPECT_FALSE(qss.isEmpty());
     EXPECT_TRUE(qss.contains(QStringLiteral("QFrame#SkyviewSummaryBar")));
     EXPECT_TRUE(qss.contains(QStringLiteral("QTableWidget")));

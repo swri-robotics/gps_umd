@@ -388,11 +388,25 @@ protected:
     while (gps_waiting(&gps_data_, 0)) {
       message_[0] = '\0';
       const int status = gps_read(&gps_data_, message_, static_cast<int>(sizeof(message_)));
-      if (status < 0) {
+      if (status < 0 && message_[0] == '\0') {
         // libgps returns -1 when GPSd closes the connection, as it does when
         // it exits or restarts, and 0 when there is simply nothing to read.
         loseConnection();
         return;
+      }
+      if (status < 0) {
+        /* A complete report that libgps could not decode: a class it has no
+         * decoder for (SUBFRAME), or one its JSON reader rejects. From GPSd
+         * 3.28 (API 17) gps_read() passes gps_unpack()'s -1 back for these;
+         * older libgps returned the line length. Either way the connection is
+         * fine -- libgps copies the line into message_ only once it has a
+         * complete one, after every disconnect path -- so carry on exactly as
+         * older libgps did. The report still reaches gpsd_json, which exists
+         * for what libgps cannot decode.
+         */
+        RCLCPP_DEBUG_THROTTLE(
+          this->get_logger(), *this->get_clock(), 5000,
+          "libgps could not decode a GPSd report; continuing, it is still on gpsd_json");
       }
       if (status == 0) {
         break;

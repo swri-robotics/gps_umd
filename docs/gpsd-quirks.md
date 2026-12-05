@@ -34,9 +34,14 @@ changes that no version comparison can express.
 ## libgps decodes fewer report classes than GPSd emits
 
 **GPSd:** `libgps_json.c` decodes AIS, ATT, DEVICE, DEVICES, ERROR, GST, IMU,
-OSC, PPS, RAW, RTCM2, RTCM3, SKY, TOFF, TPV, VERSION and WATCH. It ignores every
-other class silently. The daemon emits more than that — a plain JSON watcher
-receives `SUBFRAME` reports that libgps drops.
+OSC, PPS, RAW, RTCM2, RTCM3, SKY, TOFF, TPV, VERSION and WATCH. Through 3.27.5
+it ignores every other class silently. The daemon emits more than that — a
+plain JSON watcher receives `SUBFRAME` reports that libgps drops.
+
+From 3.28 (API 17) the drop is no longer silent: `gps_unpack()` returns -1 for
+any line it cannot decode — an unknown class, or a report its JSON reader
+rejects — and `gps_read()` passes that -1 back. It is the same -1 that
+`gps_read()` returns when GPSd closes the connection.
 
 **Here:** the `gpsd_json` topic sidesteps it. `gps_read()` copies the JSON line
 into the caller's buffer *before* `gps_unpack()` decides whether it understands
@@ -51,9 +56,16 @@ asserts both halves together: SUBFRAME present on `gpsd_json`, absent from the
 typed mask. If a future libgps grows the missing readers, that test fails and
 the typed message can carry them again.
 
-An unparsed class raises no error — it simply never arrives — so only an
-end-to-end test distinguishes "libgps does not decode this" from "our fill code
-is broken".
+Through 3.27.5 an unparsed class raises no error — it simply never arrives — so
+only an end-to-end test distinguishes "libgps does not decode this" from "our
+fill code is broken".
+
+From 3.28, `gpsd_client` must not mistake that -1 for a disconnect; it used to,
+and dropped the connection on every SUBFRAME. The two are told apart by the
+buffer: libgps copies a line into it only once it holds a complete one, which
+is after every disconnect path, and `gpsd_client` empties it before each
+`gps_read()`. So -1 with an empty buffer is a disconnect, and -1 with a line in
+it is a report that is handled exactly as older libgps handled it.
 
 ## libgps decodes TOFF into the wrong member on GPSd ≤ 3.24
 

@@ -658,6 +658,39 @@ TEST_F(ClientNode, JsonTopicCarriesEveryReportAndTheFixTopicsTheLatest)
   EXPECT_DOUBLE_EQ(29.3, fix->latitude);
 }
 
+TEST_F(ClientNode, AReportLibgpsCannotDecodeIsNotADisconnect)
+{
+  /* From GPSd 3.28 (API 17), gps_read() returns -1 not only when GPSd closes
+   * the connection but also for a complete line libgps cannot decode: a class
+   * it has no decoder for, such as SUBFRAME, or a report its JSON reader
+   * rejects. Treating that as a disconnect dropped the connection on every
+   * such report. Older libgps returns the line length for both, so this holds
+   * on every version.
+   */
+  start({rclcpp::Parameter("publish_gpsd_json", true)});
+  waitForDiscovery(false, true);
+  const std::string subframe =
+    R"({"class":"SUBFRAME","device":"/dev/ttyS0","tSV":5,"TOW17":101,)"
+    R"("frame":1,"scaled":true})";
+  const std::string rejected = R"({"class":"TPV","mode":3,"lat":"nan"})";
+  const std::string tpv = gpsd_client::test::tpvJson(threeDFix(30.5));
+  ASSERT_TRUE(fake_.send(subframe + "\r\n" + rejected + "\r\n" + tpv + "\r\n"));
+
+  // The node stays connected...
+  EXPECT_FALSE(fake_.waitForClose(1500ms)) << "the node closed the connection";
+
+  // ...every line reaches the JSON topic, which exists for exactly the
+  // reports libgps cannot decode, and the report after them is published.
+  const std::vector<GPSDJson> json = json_->waitForCount(3);
+  ASSERT_EQ(3u, json.size());
+  EXPECT_EQ(subframe, json[0].json.substr(0, subframe.size()));
+  EXPECT_EQ(rejected, json[1].json.substr(0, rejected.size()));
+  EXPECT_EQ(tpv, json[2].json.substr(0, tpv.size()));
+  auto fix = fix_->next();
+  ASSERT_TRUE(fix.has_value());
+  EXPECT_DOUBLE_EQ(30.5, fix->latitude);
+}
+
 TEST_F(ClientNode, CarriesAFullSkyviewIntactOnEveryTopic)
 {
   /* A SKY report listing MAXCHANNELS satellites is the longest report GPSd

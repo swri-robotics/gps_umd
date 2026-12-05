@@ -28,17 +28,37 @@
 
 #include <rqt_gps_skyview/skyview_theme.hpp>
 
+#include <QtCore/QByteArray>
+#include <QtCore/QFile>
+#include <QtCore/QIODevice>
 #include <QtCore/Qt>
 #include <QtCore/QtGlobal>
+#if defined(QT_VERSION) && QT_VERSION >= 0x060000
+#include <QtCore/QtResource>
+#endif
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QStyleHints>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <optional>
+#include <utility>
 
 #include <rqt_gps_skyview/skyview_data.hpp>
+
+// Q_INIT_RESOURCE must be invoked at global scope (outside any namespace,
+// including an anonymous namespace).
+static void ensure_skyview_resources_initialized()
+{
+  static const bool initialized = []() {
+      Q_INIT_RESOURCE(skyview);
+      return true;
+    }();
+  static_cast<void>(initialized);
+}
 
 namespace rqt_gps_skyview
 {
@@ -76,7 +96,6 @@ constexpr double kScrollMix = 0.28;
 constexpr double kScrollHoverMix = 0.45;
 
 constexpr int kMinEmPx = 10;
-constexpr int kQssReserveBytes = 2400;
 constexpr int kMinPadVPx = 3;
 constexpr double kQssPadVScale = 0.22;
 constexpr int kMinPadHPx = 8;
@@ -116,6 +135,40 @@ std::optional<QPalette> & desktop_palette_storage()
 {
   static std::optional<QPalette> storage;
   return storage;
+}
+
+QString load_qss_resource(const QString & resource_path)
+{
+  ensure_skyview_resources_initialized();
+  QFile file(resource_path);
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    return QString();
+  }
+  return QString::fromUtf8(file.readAll());
+}
+
+const QString & skyview_qss_template()
+{
+  static const QString tmpl = load_qss_resource(QStringLiteral(":/rqt_gps_skyview/skyview.qss"));
+  return tmpl;
+}
+
+const QString & status_badge_qss_template()
+{
+  static const QString tmpl = load_qss_resource(
+    QStringLiteral(":/rqt_gps_skyview/status_badge.qss"));
+  return tmpl;
+}
+
+template<std::size_t N>
+QString render_qss_template(
+  QString qss,
+  const std::array<std::pair<QLatin1String, QString>, N> & tokens)
+{
+  for (const auto & [token, value] : tokens) {
+    qss.replace(token, value);
+  }
+  return qss;
 }
 
 }  // namespace
@@ -330,88 +383,43 @@ QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
     kMinSplitterWidthPx, static_cast<int>(std::lround(em * kQssSplitterWidthScale)));
   const int scroll_radius = std::max(kMinScrollRadiusPx, scroll_w / kScrollRadiusDivisor);
 
-  QString qss;
-  qss.reserve(kQssReserveBytes);
-  qss += QStringLiteral(
-    "QWidget#GpsSkyviewWidget { background: %1; color: %2; }\n"
-    "QFrame#SkyviewSummaryBar { background: %3; border: 1px solid %4; border-radius: %5px; }\n"
-    "QFrame#SkyviewSummaryBar QLabel { background: transparent; }\n"
-    "QFrame#SkyviewSummaryBar QLabel[summaryChip=\"true\"] { "
-    "background: %1; border: 1px solid %4; border-radius: %5px; padding: %8px %9px; }\n"
-    "QToolTip { background: %6; color: %7; border: 1px solid %4; padding: %8px %9px; }\n")
-    .arg(window.name(), text.name(), card.name(), border.name())
-    .arg(radius)
-    .arg(tooltip.name(), tooltip_text.name())
-    .arg(std::max(kMinTooltipPadVPx, pad_v - kTooltipPadVDeltaPx))
-    .arg(std::max(kMinTooltipPadHPx, pad_h - kTooltipPadHDeltaPx));
+  const int tooltip_pad_v = std::max(kMinTooltipPadVPx, pad_v - kTooltipPadVDeltaPx);
+  const int tooltip_pad_h = std::max(kMinTooltipPadHPx, pad_h - kTooltipPadHDeltaPx);
+  const int combo_pad_h = std::max(kMinComboPadHPx, pad_h - kComboPadHDeltaPx);
 
-  qss += QStringLiteral(
-    "QPushButton { background: %1; color: %2; border: 1px solid %3; "
-    "border-radius: %4px; padding: %5px %6px; }\n"
-    "QPushButton:hover { background: %7; border-color: %8; }\n"
-    "QPushButton:pressed { background: %9; }\n")
-    .arg(button.name(), text.name(), border.name())
-    .arg(radius)
-    .arg(pad_v)
-    .arg(pad_h)
-    .arg(button_hover.name(), border_strong.name(), button_pressed.name());
+  const std::array<std::pair<QLatin1String, QString>, 29> tokens = {{
+    {QLatin1String("{{window}}"), window.name()},
+    {QLatin1String("{{text}}"), text.name()},
+    {QLatin1String("{{card}}"), card.name()},
+    {QLatin1String("{{base}}"), base.name()},
+    {QLatin1String("{{alt_base}}"), alt_base.name()},
+    {QLatin1String("{{border}}"), border.name()},
+    {QLatin1String("{{border_strong}}"), border_strong.name()},
+    {QLatin1String("{{accent}}"), accent.name()},
+    {QLatin1String("{{accent_text}}"), accent_text.name()},
+    {QLatin1String("{{tooltip}}"), tooltip.name()},
+    {QLatin1String("{{tooltip_text}}"), tooltip_text.name()},
+    {QLatin1String("{{button}}"), button.name()},
+    {QLatin1String("{{button_hover}}"), button_hover.name()},
+    {QLatin1String("{{button_pressed}}"), button_pressed.name()},
+    {QLatin1String("{{button_checked}}"), button_checked.name()},
+    {QLatin1String("{{header}}"), header.name()},
+    {QLatin1String("{{header_hover}}"), header_hover.name()},
+    {QLatin1String("{{scroll}}"), scroll.name()},
+    {QLatin1String("{{scroll_hover}}"), scroll_hover.name()},
+    {QLatin1String("{{radius}}"), QString::number(radius)},
+    {QLatin1String("{{pad_v}}"), QString::number(pad_v)},
+    {QLatin1String("{{pad_h}}"), QString::number(pad_h)},
+    {QLatin1String("{{tooltip_pad_v}}"), QString::number(tooltip_pad_v)},
+    {QLatin1String("{{tooltip_pad_h}}"), QString::number(tooltip_pad_h)},
+    {QLatin1String("{{combo_pad_h}}"), QString::number(combo_pad_h)},
+    {QLatin1String("{{splitter_w}}"), QString::number(splitter_w)},
+    {QLatin1String("{{scroll_w}}"), QString::number(scroll_w)},
+    {QLatin1String("{{scroll_radius}}"), QString::number(scroll_radius)},
+    {QLatin1String("{{scroll_min}}"), QString::number(scroll_min)},
+  }};
 
-  qss += QStringLiteral(
-    "QPushButton:checked { background: %1; border-color: %2; }\n"
-    "QPushButton:focus, QPushButton:default { border-color: %2; }\n"
-    "QPushButton:disabled { background: %3; border-color: %4; }\n")
-    .arg(button_checked.name(), accent.name(), window.name(), border.name());
-
-  qss += QStringLiteral(
-    "QComboBox { background: %1; color: %2; border: 1px solid %3; "
-    "border-radius: %4px; padding: %5px %6px; }\n"
-    "QComboBox:hover { border-color: %7; }\n"
-    "QComboBox:focus { border-color: %8; }\n"
-    "QComboBox QAbstractItemView { background: %1; color: %2; border: 1px solid %7; "
-    "selection-background-color: %8; selection-color: %9; }\n")
-    .arg(base.name(), text.name(), border.name())
-    .arg(radius)
-    .arg(pad_v)
-    .arg(std::max(kMinComboPadHPx, pad_h - kComboPadHDeltaPx))
-    .arg(border_strong.name(), accent.name(), accent_text.name());
-
-  qss += QStringLiteral(
-    "QSplitter::handle { background: %1; width: %2px; height: %2px; }\n"
-    "QSplitter::handle:hover { background: %3; }\n"
-    "QTableWidget { background: %4; alternate-background-color: %5; color: %6; "
-    "gridline-color: %7; border: 1px solid %7; border-radius: %8px; "
-    "selection-background-color: %3; selection-color: %9; }\n")
-    .arg(window.name())
-    .arg(splitter_w)
-    .arg(accent.name(), base.name(), alt_base.name(), text.name(), border.name())
-    .arg(radius)
-    .arg(accent_text.name());
-
-  qss += QStringLiteral(
-    "QHeaderView::section { background: %1; color: %2; border: none; "
-    "border-bottom: 1px solid %3; border-right: 1px solid %3; "
-    "padding: %4px 3px; font-weight: bold; }\n"
-    "QHeaderView::section:hover { background: %5; }\n")
-    .arg(header.name(), text.name(), border.name())
-    .arg(pad_v)
-    .arg(header_hover.name());
-
-  qss += QStringLiteral(
-    "QScrollBar:vertical { background: transparent; width: %1px; margin: 0px; }\n"
-    "QScrollBar:horizontal { background: transparent; height: %1px; margin: 0px; }\n"
-    "QScrollBar::handle { background: %2; border-radius: %3px; }\n"
-    "QScrollBar::handle:vertical { min-height: %4px; margin: 2px; }\n"
-    "QScrollBar::handle:horizontal { min-width: %4px; margin: 2px; }\n"
-    "QScrollBar::handle:hover, QScrollBar::handle:pressed { background: %5; }\n"
-    "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; }\n"
-    "QScrollBar::add-page, QScrollBar::sub-page { background: none; }\n")
-    .arg(scroll_w)
-    .arg(scroll.name())
-    .arg(scroll_radius)
-    .arg(scroll_min)
-    .arg(scroll_hover.name());
-
-  return qss;
+  return render_qss_template(skyview_qss_template(), tokens);
 }
 
 QString status_badge_qss(
@@ -465,13 +473,16 @@ QString status_badge_qss(
   const int radius = std::max(
     kMinBadgeRadiusPx, static_cast<int>(std::lround(h * kBadgeRadiusScale)));
 
-  return QStringLiteral(
-    "QLabel { background-color: %1; color: %2; border: 1px solid %3; "
-    "font-weight: bold; padding: %4px %5px; border-radius: %6px; }")
-         .arg(bg.name(), fg.name(), border.name())
-         .arg(pad_v)
-         .arg(pad_h)
-         .arg(radius);
+  const std::array<std::pair<QLatin1String, QString>, 6> tokens = {{
+    {QLatin1String("{{bg}}"), bg.name()},
+    {QLatin1String("{{fg}}"), fg.name()},
+    {QLatin1String("{{border}}"), border.name()},
+    {QLatin1String("{{pad_v}}"), QString::number(pad_v)},
+    {QLatin1String("{{pad_h}}"), QString::number(pad_h)},
+    {QLatin1String("{{radius}}"), QString::number(radius)},
+  }};
+
+  return render_qss_template(status_badge_qss_template(), tokens);
 }
 
 QColor table_snr_color(const RgbColor & rgb, const QPalette & palette)

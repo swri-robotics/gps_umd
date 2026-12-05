@@ -1,0 +1,10 @@
+/* Fix-status badge Qt Style Sheet template for rqt_gps_skyview. */
+
+QLabel {
+  background-color: {{bg}};
+  color: {{fg}};
+  border: 1px solid {{border}};
+  font-weight: bold;
+  padding: {{pad_v}}px {{pad_h}}px;
+  border-radius: {{radius}}px;
+}

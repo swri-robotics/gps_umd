@@ -49,9 +49,11 @@
 #include <QtWidgets/QToolTip>
 #include <QtWidgets/QWidget>
 
+#include <array>
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -468,6 +470,32 @@ TEST_F(SkyviewWidgetsTest, DisplaysAndClearsGpsTime)
   widget.clearDisplay();
   EXPECT_TRUE(widget.timeLabel()->isHidden());
   widget.shutdownPlugin();
+}
+
+TEST_F(SkyviewWidgetsTest, QssTemplatesResolveAllTokens)
+{
+  const QFont font = QApplication::font();
+  constexpr std::array<bool, 2> modes = {false, true};
+  constexpr std::array<std::string_view, 6> levels = {
+    "none", "warn", "good", "augmented", "rtk", "idle"
+  };
+  for (const bool dark : modes) {
+    const QPalette pal = mapviz_palette(dark);
+    const QString qss = rqt_gps_skyview::mapviz_stylesheet(pal, font);
+    EXPECT_FALSE(qss.isEmpty());
+    EXPECT_TRUE(qss.contains(QStringLiteral("QFrame#SkyviewSummaryBar")));
+    EXPECT_TRUE(qss.contains(QStringLiteral("QTableWidget")));
+    EXPECT_FALSE(qss.contains(QStringLiteral("{{")));
+    EXPECT_FALSE(qss.contains(QStringLiteral("}}")));
+
+    for (const std::string_view level : levels) {
+      const QString badge = rqt_gps_skyview::status_badge_qss(std::string(level), pal, font);
+      EXPECT_FALSE(badge.isEmpty());
+      EXPECT_TRUE(badge.contains(QStringLiteral("QLabel")));
+      EXPECT_FALSE(badge.contains(QStringLiteral("{{")));
+      EXPECT_FALSE(badge.contains(QStringLiteral("}}")));
+    }
+  }
 }
 
 int main(int argc, char ** argv)

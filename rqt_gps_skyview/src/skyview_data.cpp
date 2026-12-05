@@ -75,13 +75,13 @@ constexpr int32_t kGalileoPrnMax = 336;
 constexpr int32_t kBeidouHighPrnMin = 401;
 constexpr int32_t kBeidouHighPrnMax = 463;
 
-constexpr RgbColor kConstellationGps{47, 111, 222};
-constexpr RgbColor kConstellationGlonass{229, 72, 77};
-constexpr RgbColor kConstellationGalileo{142, 92, 230};
-constexpr RgbColor kConstellationBeidou{227, 148, 42};
-constexpr RgbColor kConstellationSbas{26, 166, 148};
-constexpr RgbColor kConstellationQzss{227, 179, 65};
-constexpr RgbColor kConstellationUnknown{128, 136, 149};
+constexpr RgbColor kConstellationGps{47U, 111U, 222U};
+constexpr RgbColor kConstellationGlonass{229U, 72U, 77U};
+constexpr RgbColor kConstellationGalileo{142U, 92U, 230U};
+constexpr RgbColor kConstellationBeidou{227U, 148U, 42U};
+constexpr RgbColor kConstellationSbas{26U, 166U, 148U};
+constexpr RgbColor kConstellationQzss{227U, 179U, 65U};
+constexpr RgbColor kConstellationUnknown{128U, 136U, 149U};
 
 constexpr std::size_t kMinTrailPoints = 2;
 std::optional<double> finite_or_none(double value)

@@ -1184,12 +1184,13 @@ QString SkyviewWidget::summaryGroup(
 void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & snapshot)
 {
   sat_count_label_->setText(
-    summaryGroup({{
-      QStringLiteral("Sats"),
-      QStringLiteral("%1 used / %2 visible")
-      .arg(snapshot.has_value() ? snapshot->satellites_used : 0)
-      .arg(snapshot.has_value() ? snapshot->satellites_visible : 0),
-    }}));
+    summaryGroup(
+      {{
+        QStringLiteral("Sats"),
+        QStringLiteral("%1 used / %2 visible")
+        .arg(snapshot.has_value() ? snapshot->satellites_used : 0)
+        .arg(snapshot.has_value() ? snapshot->satellites_visible : 0),
+      }}));
 
   std::vector<std::pair<QString, QString>> position_fields;
   if (snapshot.has_value() && snapshot->latitude.has_value() && snapshot->longitude.has_value()) {

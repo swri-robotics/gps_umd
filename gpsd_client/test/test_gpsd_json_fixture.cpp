@@ -117,20 +117,31 @@ TEST(JsonFixture, EmptyDataUsesNanSentinels)
   EXPECT_EQ(data.satellites_used, 0);
 }
 
-TEST(JsonFixture, UnpackCannotReportMalformedJson)
+TEST(JsonFixture, UnpackStatusIsNotAMalformedInputSignal)
 {
-  // Pins a libgps limitation rather than a desirable behavior: through GPSd
-  // 3.27.5, gps_unpack() breaks out of its segment loop on a parse failure and
-  // still returns 0. Fixtures therefore cannot rely on the status to catch a
-  // typo -- hence the builders, and hence asserting on decoded values.
+  // Pins a libgps limitation rather than a desirable behavior. Through GPSd
+  // 3.27.5 (API 16.1), gps_unpack() breaks out of its segment loop on a parse
+  // failure and still returns 0. GPSd 3.28 (API 17.0) returns -1 when the JSON
+  // reader rejects a segment -- but it does not reject an empty value or a
+  // missing closing brace, so those still come back 0. On no version can
+  // fixtures rely on the status to catch a typo: hence the builders, and hence
+  // asserting on decoded values.
   //
-  // GPSd master has added error propagation. When a release ships it, this
-  // test starts failing, which is the intended signal to tighten unpack().
+  // Which inputs are reported is library behaviour, not a struct member, so
+  // member detection cannot see it and the API version is the only
+  // compile-time handle. That is sound because no *release* reports API 16
+  // with propagation or API 17 without.
+#if GPSD_API_MAJOR_VERSION >= 17
+  constexpr int kTypeMismatch = -1;
+#else
+  constexpr int kTypeMismatch = 0;
+#endif
   gps_data_t data = gpsd_client::test::makeEmptyData();
 
   EXPECT_EQ(gpsd_client::test::unpack(data, "{\"class\":\"TPV\",\"mode\":}"), 0);
   EXPECT_EQ(gpsd_client::test::unpack(data, "{\"class\":\"TPV\",\"mode\":3"), 0);
-  EXPECT_EQ(gpsd_client::test::unpack(data, "{\"class\":\"TPV\",\"lat\":\"nan\"}"), 0);
+  EXPECT_EQ(
+    gpsd_client::test::unpack(data, "{\"class\":\"TPV\",\"lat\":\"nan\"}"), kTypeMismatch);
 
   // What *is* observable: nothing was decoded from any of them.
   EXPECT_EQ(data.fix.mode, MODE_NOT_SEEN);

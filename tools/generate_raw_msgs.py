@@ -49,15 +49,16 @@ the next bump. Both of these are real:
 
   * API 14.0 covers GPSd 3.24 through 3.26.1, and ``gps_fix_t`` gains
     ant_stat, clockbias, clockdrift, jam, temp and wtemp across that range.
-  * API 16.1 covers 3.27.5 (MAXCHANNELS 184) and master (230).
+  * API 16.1 covers 3.27.5 (MAXCHANNELS 184) and the master commits after it
+    (230), up to the 3.28 bump to 17.0.
 
 So a message generated from a pair's last rev is a *superset* of what some
 libgps reporting that same pair provides, and generated parser code must guard
 every field with the C++ detection idiom rather than assume presence.
 
 Do not trust the changelog comment block at the top of gps.h for values. It
-claims MAXCHANNELS went to 185 and then 230; no release ever shipped either.
-Read the ``#define``.
+claims MAXCHANNELS went to 185, which no release shipped, and to 230 under API
+16, which no release shipped until 3.28 (API 17). Read the ``#define``.
 
 
 Type mapping
@@ -169,7 +170,7 @@ EXCLUDED_MEMBERS = (
 # api_version_major = 0 in SConscript). Nothing is lost: all three are API 16.0,
 # represented here by 3.27.3.
 # Branches whose *pushes* run the heavy per-API-version jobs. A push to one of
-# these builds libgps from source ten times over, so the list is deliberately
+# these builds libgps from source once per API pair, so the list is deliberately
 # short.
 #
 # ros2-devel is the permanent entry. Anything else is a feature branch being
@@ -178,7 +179,7 @@ EXCLUDED_MEMBERS = (
 # unaffected: they run on a path filter regardless of branch.
 #
 # A branch that is not listed still gets the fast checks (gpsd_generator.yml and
-# the per-distro workflows run on every push); it only skips the ten GPSd
+# the per-distro workflows run on every push); it only skips the per-API-pair GPSd
 # source builds.
 #
 # Adding a branch here is the only way to exercise a *new* workflow before it
@@ -201,6 +202,7 @@ REFERENCE_REVS = {
     (14, 0): 'release-3.26.1',
     (16, 0): 'release-3.27.3',
     (16, 1): 'release-3.27.5',
+    (17, 0): 'release-3.28',
 }
 
 # MAXCHANNELS at each reference rev, recorded only as a cross-check that the
@@ -216,6 +218,7 @@ EXPECTED_MAXCHANNELS = {
     (14, 0): 184,
     (16, 0): 184,
     (16, 1): 184,
+    (17, 0): 230,
 }
 
 # Members of gps_data_t grouped by publishing scope. Each scope is a starting
@@ -298,7 +301,7 @@ CHECKED_IN_SCOPE = 'reports'
 #
 # They used to have a package of their own. That was worth its cost when the
 # generated set ran to roughly 900 messages -- flattening the report arms into
-# the root message left one message per API pair, eleven in total, which builds
+# the root message left one message per API pair plus GPSDJson, which builds
 # in seconds and no longer justifies a second package for every consumer to
 # depend on.
 #

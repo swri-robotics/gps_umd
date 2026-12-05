@@ -64,11 +64,11 @@ jobs:
         uses: actions/cache@v4
         with:
           # gps_msgs has no libgps dependency, so one build serves every API
-          # version -- and every one of these ten workflows. Keyed on the
+          # version -- and every one of the per-version workflows. Keyed on the
           # message sources rather than the commit, so it survives any change
           # that does not touch them, which is most of them.
           #
-          # On a cold cache all ten workflows still build it, since they run
+          # On a cold cache every per-version workflow still builds it, since they run
           # concurrently and cannot share a first build; the payoff is on every
           # run after.
           path: .gpsd_versions/msgs

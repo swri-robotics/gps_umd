@@ -212,7 +212,7 @@ build_gpsd() {
   # is what the gpsfake end-to-end test needs -- gpsfake spawns the one and
   # imports the other, and refuses to run if their versions disagree. It costs
   # several minutes more, so it is opt-in and used for one version rather than
-  # all ten.
+  # all of them.
   local scons_flags="gpsd=False gpsdclients=False python=False"
   if [ -n "${GPSD_FULL_BUILD:-}" ]; then
     # python_libdir puts the gps module inside prefix. scons otherwise installs
@@ -278,7 +278,7 @@ build_and_test_client() {
   libdir=$(libgps_dir "${prefix}") || return 2
 
   # The gpsfake end-to-end suite skips itself unless told where to find a daemon and
-  # the log corpus. Exported only for a full build, so the ordinary ten-version
+  # the log corpus. Exported only for a full build, so the ordinary multi-version
   # runs stay exactly as they were.
   if [ -n "${GPSD_FULL_BUILD:-}" ]; then
     export GPSD_E2E_PREFIX="${prefix}"
@@ -311,7 +311,7 @@ build_and_test_client() {
   # It is also the entire flaky surface: gcc-11 segfaulted twice in four
   # versions compiling the generated typesupport sources, on a different file
   # each time, with 50+ GB free and no OOM. Building it once cuts that exposure
-  # by ten.
+  # by the number of versions.
   #
   # `--packages-up-to gpsd_client --packages-skip gpsd_client` rather than
   # naming the message packages: it builds everything gpsd_client depends on

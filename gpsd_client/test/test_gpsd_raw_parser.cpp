@@ -38,6 +38,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <type_traits>
 
 #include <rclcpp/rclcpp.hpp>
 
@@ -145,13 +146,16 @@ TEST(GpsdRawParser, SkyviewIsTruncatedToTheValidCount)
 
 TEST(GpsdRawParser, SkyviewCountIsClampedAgainstGarbage)
 {
-  // satellites_visible is a plain int; a truncated or stale report can leave
-  // it negative or past the end of the array, and neither may be trusted as a
-  // loop bound.
+  // A truncated or stale report can leave satellites_visible negative (while
+  // it is an int, through API 16) or past the end of the array, and neither
+  // may be trusted as a loop bound. From API 17 it is unsigned, so a wrapped
+  // -1 is just the past-the-end case.
   gps_data_t data = gpsd_client::test::makeEmptyData();
 
-  data.satellites_visible = -1;
-  EXPECT_EQ(makeParser()->parseRaw(data, rclcpp::Time(0, 0)).skyview_prn.size(), 0u);
+  if constexpr (std::is_signed_v<decltype(data.satellites_visible)>) {
+    data.satellites_visible = -1;
+    EXPECT_EQ(makeParser()->parseRaw(data, rclcpp::Time(0, 0)).skyview_prn.size(), 0u);
+  }
 
   data.satellites_visible = MAXCHANNELS + 500;
   EXPECT_EQ(
@@ -224,9 +228,11 @@ TEST(GpsdRawParser, DeviceListIsTrimmedToNdevices)
   EXPECT_EQ(msg.devices_list_path[1], "/dev/ttyS1");
   EXPECT_EQ(msg.devices_ndevices, 2);
 
-  // Same garbage-clamping as skyview: ndevices is a plain int.
-  data.devices.ndevices = -1;
-  EXPECT_EQ(makeParser()->parseRaw(data, rclcpp::Time(0, 0)).devices_list_path.size(), 0u);
+  // Same garbage-clamping as skyview, and the same signedness change at API 17.
+  if constexpr (std::is_signed_v<decltype(data.devices.ndevices)>) {
+    data.devices.ndevices = -1;
+    EXPECT_EQ(makeParser()->parseRaw(data, rclcpp::Time(0, 0)).devices_list_path.size(), 0u);
+  }
   data.devices.ndevices = static_cast<int>(capacity) + 100;
   EXPECT_EQ(
     makeParser()->parseRaw(data, rclcpp::Time(0, 0)).devices_list_path.size(),

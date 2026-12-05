@@ -70,17 +70,18 @@ public:
 private:
   /// Number of skyview entries that are actually populated.
   ///
-  /// gps_data_t::satellites_visible is a plain int that a partially-filled or
-  /// stale report can leave negative or larger than the array, so it is
-  /// clamped to [0, MAXCHANNELS] rather than trusted. Publishing the whole
-  /// fixed array instead would emit MAXCHANNELS (140 or 184, depending on the
-  /// GPSd) entries of uninitialised satellites.
+  /// gps_data_t::satellites_visible (int through API 16, unsigned from API 17)
+  /// can be left negative or larger than the array by a partially-filled or
+  /// stale report, so it is clamped to [0, MAXCHANNELS] rather than trusted.
+  /// Publishing the whole fixed array instead would emit MAXCHANNELS (140, 184
+  /// or 230, depending on the GPSd) entries of uninitialised satellites.
   static std::size_t skyviewCount(const gps_data_t & data);
 
   /// Number of populated entries in gps_data_t::devices.list.
   ///
-  /// Same reasoning as skyviewCount(): ndevices is a plain int and the array
-  /// is MAXUSERDEVS long regardless of how much of it means anything.
+  /// Same reasoning as skyviewCount(): ndevices changes signedness the same
+  /// way, and the array is MAXUSERDEVS long regardless of how much of it means
+  /// anything.
   static std::size_t deviceCount(const gps_data_t & data);
 
   ParserContext context_;

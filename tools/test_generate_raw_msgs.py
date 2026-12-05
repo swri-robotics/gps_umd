@@ -206,15 +206,16 @@ class MaskConstants(unittest.TestCase):
 
 class Manifest(unittest.TestCase):
 
-    def test_ten_pairs_and_no_api_15(self):
-        self.assertEqual(len(gen.REFERENCE_REVS), 10)
+    def test_eleven_pairs_and_no_api_15(self):
+        self.assertEqual(len(gen.REFERENCE_REVS), 11)
         self.assertEqual(set(gen.REFERENCE_REVS), set(gen.EXPECTED_MAXCHANNELS))
         # GPSD_API_MAJOR_VERSION jumped 14 -> 16; 15 was never a real value.
         self.assertFalse([p for p in gen.REFERENCE_REVS if p[0] == 15])
 
-    def test_maxchannels_only_ever_140_or_184(self):
-        # The gps.h changelog claims 185 and 230; no release shipped either.
-        self.assertEqual(set(gen.EXPECTED_MAXCHANNELS.values()), {140, 184})
+    def test_maxchannels_only_ever_140_184_or_230(self):
+        # The gps.h changelog claims 185, which no release shipped. 230 first
+        # shipped in 3.28 (API 17), long after the changelog first claimed it.
+        self.assertEqual(set(gen.EXPECTED_MAXCHANNELS.values()), {140, 184, 230})
 
     def test_ais_is_excluded(self):
         self.assertIn('ais', gen.EXCLUDED_MEMBERS)

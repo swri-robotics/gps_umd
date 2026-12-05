@@ -17,13 +17,14 @@ publishes `gps_msgs/GPSDRaw<MAJOR>v<MINOR>`. Building against GPSd
 3.27.5 publishes `GPSDRaw16v1`, and building against GPSd 3.20 publishes
 `GPSDRaw9v0`.
 
-Ten pairs exist, 9.0 through 16.1. `GPSD_API_MAJOR_VERSION` skips 15 — no GPSd
+Eleven pairs exist, 9.0 through 17.0. `GPSD_API_MAJOR_VERSION` skips 15 — no GPSd
 revision ever carried it — so there is no `GPSDRaw15v0`.
 
 Distinct types per version also make the signedness changes safe. `rtcm3_t`'s
 `tow` is `int64` through API 13 and `uint64` from API 14, under the same field
-name. Separate ROS types stop a subscriber built against one version from
-silently misreading the other.
+name. Likewise `satellites_visible` and `devices_ndevices` are `int32` through
+API 16.1 and `uint32` from API 17.0. Separate ROS types stop a subscriber built
+against one version from silently misreading the other.
 
 ## Top-level layout
 
@@ -193,7 +194,7 @@ string json              # one GPSd report, verbatim
 
 Every other message mirrors a struct whose shape changes with the GPSd API, so
 it carries the pair in its name. This one carries an opaque string, so a single
-type serves all ten pairs — there is no `GPSDJson16v1`.
+type serves every pair — there is no `GPSDJson16v1`.
 
 Each report is published once, stamped as it is read, rather than sampled once
 per publish cycle.
@@ -209,12 +210,13 @@ omits.
 One message type per API version, so what varies is the *field list* rather
 than the set of messages.
 
-| API | 9.0 | 9.1 | 10.0 | 10.1 | 11.0 | 12.0 | 13.0 | 14.0 | 16.0 | 16.1 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Fields | 166 | 191 | 198 | 198 | 198 | 228 | 249 | 270 | 274 | 274 |
+| API | 9.0 | 9.1 | 10.0 | 10.1 | 11.0 | 12.0 | 13.0 | 14.0 | 16.0 | 16.1 | 17.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fields | 166 | 191 | 198 | 198 | 198 | 228 | 249 | 270 | 274 | 274 | 277 |
 
 Fields appear as GPSd adds struct members — `log_*` at 9.1, `imu_*` at 12.0,
-`fix_base_*` at 13.0, `source_spec` at 14.0 — and the count only ever grows
+`fix_base_*` at 13.0, `source_spec` at 14.0, `fix_magnetic_dev` and
+`dev_path_obf` at 17.0 — and the count only ever grows
 across this range.
 
 Because the names are paths, a member moving between structs *renames* its
@@ -296,7 +298,7 @@ so a value that drifts from `gps.h` fails the build rather than a subscriber.
 
 ## Generation
 
-`tools/generate_raw_msgs.py` reads GPSd's `gps.h` at ten revisions and writes
+`tools/generate_raw_msgs.py` reads GPSd's `gps.h` at one revision per API pair and writes
 both the `.msg` files and the C++ fill code. Run it with `--check` to verify the
 checked-in files match what it produces.
 

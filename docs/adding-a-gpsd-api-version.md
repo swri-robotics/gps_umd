@@ -71,19 +71,20 @@ Two dicts at the top of [tools/generate_raw_msgs.py](../tools/generate_raw_msgs.
 ```python
 REFERENCE_REVS = {
     ...
-    (17, 0): "release-3.28",
+    (18, 0): "release-3.NN",
 }
 
 EXPECTED_MAXCHANNELS = {
     ...
-    (17, 0): 184,          # cross-check only; never emitted
+    (18, 0): 230,          # cross-check only; never emitted
 }
 ```
 
 `EXPECTED_MAXCHANNELS` is a tripwire, not data. If the generator reports a
 mismatch, you read a different revision than you thought — do not "fix" it by
 editing the number until it agrees. Note the gps.h changelog has claimed values
-(185, 230) that no release ever shipped, so trust the header at the rev.
+ahead of any release (185 never shipped; 230 only shipped with 3.28), so trust
+the header at the rev.
 
 The manifest drives the messages, the parser headers *and* the CI workflow
 files, so nothing else needs a version list.
@@ -147,7 +148,7 @@ corresponding expectation is an untested version.
 ## 6. Test against the real library
 
 ```bash
-tools/test_against_gpsd.sh 3.28              # builds libgps at that rev, then gpsd_client
+tools/test_against_gpsd.sh 3.NN              # builds libgps at that rev, then gpsd_client
 colcon test --packages-select gps_msgs gpsd_client
 ```
 

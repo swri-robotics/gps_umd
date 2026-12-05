@@ -167,13 +167,76 @@ def interface_mappings(dirs):
 KEY = r'(?:include|symbol): \[("(?:[^"\\]|\\.)*")'
 
 
+def qt_mappings(dirs):
+    """Map Qt internal lowercase headers (e.g. qstring.h) to <QtModule/QClass>."""
+    lines = []
+    seen = set()
+    qt_internal = [
+        ('qtmetamacros.h', '<QtCore/QObject>'),
+        ('qobjectdefs.h', '<QtCore/QObject>'),
+        ('QtCore/qobjectdefs.h', '<QtCore/QObject>'),
+        ('qtversionchecks.h', '<QtCore/QtGlobal>'),
+        ('qtpreprocessorsupport.h', '<QtCore/QtGlobal>'),
+        ('qtenvironmentvariables.h', '<QtCore/QtGlobal>'),
+        ('qminmax.h', '<QtCore/QtGlobal>'),
+        ('qtypes.h', '<QtCore/QtGlobal>'),
+        ('qtypeinfo.h', '<QtCore/QtGlobal>'),
+        ('qoverload.h', '<QtCore/QtGlobal>'),
+        ('qlatin1stringview.h', '<QtCore/QString>'),
+        ('qbytearrayview.h', '<QtCore/QByteArray>'),
+        ('qcontainerfwd.h', '<QtCore/QStringList>'),
+        ('qswap.h', '<QtCore/QObject>'),
+        ('qflags.h', '<QtCore/Qt>'),
+        ('qcoreevent.h', '<QtCore/QEvent>'),
+        ('qevent.h', '<QtGui/QMouseEvent>'),
+        ('qwindowdefs.h', '<QtWidgets/QWidget>'),
+    ]
+    for priv, public in qt_internal:
+        seen.add(priv)
+        for spelling in spellings(priv):
+            lines.append(
+                f'  {{ include: [{json.dumps(spelling)}, "private", '
+                f'"{public}", "public"] }},')
+
+    modules = ('QtCore', 'QtGui', 'QtWidgets')
+    for include_dir in dirs:
+        for module in modules:
+            mod_dir = os.path.join(include_dir, module)
+            if not os.path.isdir(mod_dir):
+                continue
+            # Prefer exact case-insensitive match (e.g. QString -> qstring.h) first.
+            entries = sorted(
+                (n for n in os.listdir(mod_dir) if n.startswith('Q') and '.' not in n),
+                key=lambda n: (n.lower(), n),
+            )
+            for name in entries:
+                path = os.path.join(mod_dir, name)
+                if not os.path.isfile(path):
+                    continue
+                with open(path, errors='ignore') as f:
+                    content = f.read()
+                m = re.search(r'#include\s+"([^"]+\.h)"', content)
+                if not m:
+                    continue
+                priv = m.group(1)
+                if priv in seen:
+                    continue
+                seen.add(priv)
+                public = f'<{module}/{name}>'
+                for spelling in spellings(priv) + spellings(f'{module}/{priv}'):
+                    lines.append(
+                        f'  {{ include: [{json.dumps(spelling)}, "private", '
+                        f'"{public}", "public"] }},')
+    return list(dict.fromkeys(lines))
+
+
 def write_mappings(path, commands):
     """Write generated IWYU mappings to path, excluding keys overridden in tools/iwyu.imp."""
     dirs = include_dirs(commands)
     # Leave out headers that tools/iwyu.imp maps itself, so its mappings win.
     with open(MAPPING) as f:
         overridden = set(re.findall(KEY, f.read()))
-    generated = umbrella_mappings(dirs) + interface_mappings(dirs)
+    generated = umbrella_mappings(dirs) + interface_mappings(dirs) + qt_mappings(dirs)
     lines = [line for line in generated
              if re.search(KEY, line).group(1) not in overridden]
     with open(path, 'w') as f:

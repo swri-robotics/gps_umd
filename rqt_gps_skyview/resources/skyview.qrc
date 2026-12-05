@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/rqt_gps_skyview">
+    <file>skyview.qss</file>
+    <file>status_badge.qss</file>
+  </qresource>
+</RCC>

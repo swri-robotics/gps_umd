@@ -30,6 +30,7 @@
   # C++20 (Lyrical) rewrites `time_point < time_point` through `<=>`, pulling
   # std::strong_ordering / std::operator< from <compare>; gps_umd targets C++17.
   { symbol: ["std::strong_ordering", "private", "<chrono>", "public"] },
+  { symbol: ["std::partial_ordering", "private", "<chrono>", "public"] },
   { symbol: ["std::operator<", "private", "<chrono>", "public"] },
 
   # gpsd_client/gps.hpp is the only place allowed to include <gps.h>, enforced by

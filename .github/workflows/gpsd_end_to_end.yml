@@ -12,6 +12,10 @@ name: gpsd end to end
 # version-specific. It also costs more: gpsfake needs the GPSd daemon and the
 # Python module, so this builds far more of GPSd than the others do.
 #
+# The version is 3.27.5, not the newest release, on purpose: it is the libgps
+# Ubuntu 26.04 ships, which is what Lyrical and Rolling build against. Move it
+# when that distribution's libgps moves, not when GPSd releases.
+#
 # Revisit if a version-specific end-to-end bug ever slips through.
 
 on:

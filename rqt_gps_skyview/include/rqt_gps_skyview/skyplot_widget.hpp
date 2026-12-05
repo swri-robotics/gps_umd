@@ -69,10 +69,10 @@ public:
   explicit SkyplotWidget(QWidget * parent = nullptr);
 
   /// @return Font-scaled minimum square widget size.
-  QSize minimumSizeHint() const override;
+  [[nodiscard]] QSize minimumSizeHint() const override;
 
   /// @return Font-scaled preferred square widget size.
-  QSize sizeHint() const override;
+  [[nodiscard]] QSize sizeHint() const override;
 
   /// Recompute size hints and repaint after a theme, font, or DPI change.
   void refreshAppearance();
@@ -98,13 +98,13 @@ public:
   void setThemePalette(const std::optional<QPalette> & palette);
 
   /// @return Currently highlighted satellite PRN, if any.
-  std::optional<int32_t> selectedPrn() const noexcept {return selected_prn_;}
+  [[nodiscard]] std::optional<int32_t> selectedPrn() const noexcept {return selected_prn_;}
 
   /// @return True when the effective rendering palette is dark.
-  bool isDarkTheme() const;
+  [[nodiscard]] bool isDarkTheme() const;
 
   /// @return Number of satellite markers rendered in the last paint pass.
-  std::size_t markerCount() const noexcept {return marker_positions_.size();}
+  [[nodiscard]] std::size_t markerCount() const noexcept {return marker_positions_.size();}
 
 signals:
   /// Emitted when the user clicks a satellite marker (has_selection=true) or empty space.
@@ -147,12 +147,12 @@ private:
     double radius{0.0};
   };
 
-  QPalette effectivePalette() const;
-  SurfaceColors surfaceColors(const QPalette & palette) const;
-  PlotGeometry plotGeometry() const;
+  [[nodiscard]] QPalette effectivePalette() const;
+  [[nodiscard]] SurfaceColors surfaceColors(const QPalette & palette) const;
+  [[nodiscard]] PlotGeometry plotGeometry() const;
   /// The topmost marker under (x, y) from the last paint, or nullptr.
-  const MarkerPosition * markerAt(double x, double y) const;
-  std::optional<SatelliteInfo> hitTest(double x, double y) const;
+  [[nodiscard]] const MarkerPosition * markerAt(double x, double y) const;
+  [[nodiscard]] std::optional<SatelliteInfo> hitTest(double x, double y) const;
   /// Show (or hide) the tooltip for the marker at pos; called for QEvent::ToolTip.
   void showTooltip(const QPoint & pos, const QPoint & global_pos);
 

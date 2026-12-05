@@ -139,6 +139,32 @@ the length of the JSON line it found, then `memcpy`s that many bytes into
 **Here:** `gpsd_client` sizes its buffer from `GPS_JSON_RESPONSE_MAX` with
 headroom, rather than trusting the length argument to protect it.
 
+## libgps 3.28 drops buffered data when its receive buffer fills
+
+**GPSd:** after taking a line out of its receive buffer, 3.28's
+`gps_sock_read()` clears the rest of the buffer if the buffer was full before
+that line was removed (`sizeof(buffer) <= waiting + response_length`, from
+GPSd commit 59efffe0). `recv()` is asked for exactly the free space, so one
+large burst fills the 20480-byte buffer to the byte, which is normal, and the
+reports queued behind the current line are thrown away. The next read starts
+partway through a line. 3.27.5 and earlier only clear an empty buffer. Still
+on GPSd master as of f3923206 (2026-12-04).
+
+A receiver that sends large bursts hits this every few seconds. A u-blox
+ZED-F9P sends several SKY reports per epoch, each with around 50 satellites;
+in one 30 s capture through 3.28, only 14 of about 200 SKY reports carrying
+satellites arrived, and 30 partial lines did. The gpsfake replays are too
+small to trigger it.
+
+**Here:** nothing in `gpsd_client` can recover the lost reports. It keeps
+running through the damage. A partial line comes back from `gps_read()` either
+as a line libgps ignores or as -1 with the fragment in the buffer, and neither
+is a disconnect (see "libgps decodes fewer report classes than GPSd emits").
+The skyview cache keeps the last satellite list across most of the gaps. Partial lines still reach `gpsd_json` as they
+are, so a JSON subscriber must expect lines that do not parse.
+`tools/test_against_hardware.py` is the test that catches this; nothing else
+in the package sends enough data to.
+
 ## An empty `skyview` alongside a non-zero `satellites_used`
 
 **GPSd:** some receivers emit dilution-of-precision updates with no satellite

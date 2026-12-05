@@ -163,6 +163,24 @@ been missed four separate times (`nSat`, `gps_clear_gst`, `gps_unpack`'s
 `const`ness, the `rtcm2` fields at API 10) and each time it looked like a
 generator bug at first.
 
+### With a receiver attached
+
+If you have a GPS receiver, also run the new version against it:
+
+```bash
+GPSD_FULL_BUILD=1 tools/test_against_gpsd.sh 3.NN   # adds the daemon and the gpsfake suite
+source .gpsd_versions/msgs/install/setup.bash        # after your ROS 2 setup
+tools/test_against_hardware.py --device /dev/ttyACM0 3.27.5 3.NN
+```
+
+It runs each version's own daemon, read-only, against the receiver and checks
+everything `gpsd_client` publishes against GPSd's own reports from the same
+window. Include the previous release, so a failure can be told apart from a
+receiver problem. This is the only test that sends a real receiver's volume of
+data through libgps, and it is how GPSd 3.28's buffer bug was found (see
+[gpsd-quirks.md](gpsd-quirks.md)), which neither the gtests nor the gpsfake
+replays can trigger.
+
 ### Why the script's toolchain is not in any `package.xml`
 
 `rosdep install --from-paths src --ignore-src` does not give you enough to run

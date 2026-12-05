@@ -48,6 +48,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -78,7 +79,7 @@ void handle_posix_signal(int signum)
   }
 }
 
-void print_usage(const char * program)
+void print_usage(std::string_view program)
 {
   std::cout
     << "Usage: " << program << " [OPTIONS] [--ros-args ...]\n"

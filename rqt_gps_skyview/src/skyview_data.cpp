@@ -167,7 +167,7 @@ std::vector<SatelliteInfo> parse_satellites(const gps_msgs::msg::GPSStatus & sta
 
 }  // namespace
 
-bool is_supported_msg_type(const std::string & msg_type)
+bool is_supported_msg_type(std::string_view msg_type)
 {
   return msg_type == kGpsFixMsgType || msg_type == kGpsStatusMsgType;
 }
@@ -177,7 +177,7 @@ std::string color_mode_to_string(ColorMode mode)
   return mode == ColorMode::Constellation ? "constellation" : "snr";
 }
 
-ColorMode color_mode_from_string(const std::string & value)
+ColorMode color_mode_from_string(std::string_view value)
 {
   if (value == "constellation") {
     return ColorMode::Constellation;
@@ -218,7 +218,7 @@ std::string infer_constellation(int32_t prn)
   return "Unknown";
 }
 
-RgbColor constellation_rgb(const std::string & constellation)
+RgbColor constellation_rgb(std::string_view constellation)
 {
   if (constellation == "GPS") {
     return kConstellationGps;

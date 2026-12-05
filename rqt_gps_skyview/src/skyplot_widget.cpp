@@ -48,9 +48,8 @@
 #include <array>
 #include <chrono>  // IWYU pragma: keep
 #include <cmath>
-#include <initializer_list>
 #include <map>
-#include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -581,21 +580,20 @@ void SkyplotWidget::drawTrails(
       continue;
     }
 
-    RgbColor rgb{
-      colors.muted_text.red(),
-      colors.muted_text.green(),
-      colors.muted_text.blue()};
+    QColor trail_color = colors.muted_text;
     const auto sat_it = sat_by_prn.find(prn);
     if (sat_it != sat_by_prn.end()) {
-      rgb = satellite_rgb(*sat_it->second, color_mode_);
+      const RgbColor rgb = satellite_rgb(*sat_it->second, color_mode_);
+      trail_color = QColor(rgb.r, rgb.g, rgb.b);
     }
 
     const bool is_selected = selected_prn_.has_value() && (*selected_prn_ == prn);
     const int alpha = is_selected ?
       kTrailSelectedAlpha : (dark ? kTrailDarkAlpha : kTrailLightAlpha);
+    trail_color.setAlpha(alpha);
     const double pen_width = is_selected ? kTrailSelectedWidth : kTrailDefaultWidth;
     const QPen pen(
-      QColor(rgb.r, rgb.g, rgb.b, alpha),
+      trail_color,
       pen_width,
       Qt::SolidLine,
       Qt::RoundCap,
@@ -818,8 +816,13 @@ void SkyplotWidget::drawLegend(
       {QStringLiteral("No SNR"), kSnrColorNone},
     };
   } else {
-    for (const char * name : {"GPS", "GLONASS", "Galileo", "BeiDou", "SBAS", "QZSS"}) {
-      items.emplace_back(QString::fromLatin1(name), constellation_rgb(name));
+    constexpr std::array<std::string_view, 6> kLegendConstellations = {
+      "GPS", "GLONASS", "Galileo", "BeiDou", "SBAS", "QZSS"
+    };
+    for (const std::string_view name : kLegendConstellations) {
+      items.emplace_back(
+        QString::fromUtf8(name.data(), static_cast<int>(name.size())),
+        constellation_rgb(name));
     }
   }
 

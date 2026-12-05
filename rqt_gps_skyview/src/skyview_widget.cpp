@@ -68,6 +68,7 @@
 #include <cstddef>
 #include <exception>
 #include <memory>
+#include <string_view>
 
 #include <rqt_gps_skyview/skyplot_widget.hpp>
 #include <rqt_gps_skyview/skyview_data.hpp>
@@ -131,11 +132,11 @@ constexpr int kElevationCol = 3;
 constexpr int kAzimuthCol = 4;
 constexpr int kSnrCol = 5;
 
-constexpr std::array<const char *, 6> kTableHeaders = {
+constexpr std::array<std::string_view, 6> kTableHeaders = {
   "PRN", "GNSS", "Used", "El (\u00b0)", "Az (\u00b0)", "SNR"
 };
 
-constexpr std::array<const char *, 6> kTableHeaderTooltips = {
+constexpr std::array<std::string_view, 6> kTableHeaderTooltips = {
   "Satellite PRN identifier",
   "Inferred GNSS constellation",
   "Whether satellite is used in navigation fix",
@@ -537,13 +538,14 @@ void SkyviewWidget::buildUi()
 
   sat_table_ = new QTableWidget(0, static_cast<int>(kTableHeaders.size()), right_splitter_);
   QStringList headers;
-  for (const char * label : kTableHeaders) {
-    headers.append(QString::fromUtf8(label));
+  for (const std::string_view label : kTableHeaders) {
+    headers.append(QString::fromUtf8(label.data(), static_cast<int>(label.size())));
   }
   sat_table_->setHorizontalHeaderLabels(headers);
   for (std::size_t col = 0; col < kTableHeaderTooltips.size(); ++col) {
     if (QTableWidgetItem * header_item = sat_table_->horizontalHeaderItem(static_cast<int>(col))) {
-      header_item->setToolTip(QString::fromUtf8(kTableHeaderTooltips[col]));
+      const std::string_view tip = kTableHeaderTooltips[col];
+      header_item->setToolTip(QString::fromUtf8(tip.data(), static_cast<int>(tip.size())));
     }
   }
   sat_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1208,7 +1210,7 @@ void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & s
 
   std::vector<std::pair<QString, QString>> dop_fields;
   if (snapshot.has_value()) {
-    const std::array<std::pair<const char *, const std::optional<double> *>, 3> dops = {{
+    const std::array<std::pair<std::string_view, const std::optional<double> *>, 3> dops = {{
       {"HDOP", &snapshot->hdop},
       {"VDOP", &snapshot->vdop},
       {"PDOP", &snapshot->pdop},
@@ -1216,7 +1218,7 @@ void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & s
     for (const auto & [name, value] : dops) {
       if (value->has_value()) {
         dop_fields.emplace_back(
-          QString::fromUtf8(name),
+          QString::fromUtf8(name.data(), static_cast<int>(name.size())),
           QString::number(**value, 'f', kDopPrecision));
       }
     }

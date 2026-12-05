@@ -39,6 +39,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -49,10 +50,10 @@ namespace rqt_gps_skyview
 {
 
 /// ROS 2 type name for gps_msgs/msg/GPSFix topics.
-inline constexpr const char * kGpsFixMsgType = "gps_msgs/msg/GPSFix";
+inline constexpr std::string_view kGpsFixMsgType = "gps_msgs/msg/GPSFix";
 
 /// ROS 2 type name for gps_msgs/msg/GPSStatus topics.
-inline constexpr const char * kGpsStatusMsgType = "gps_msgs/msg/GPSStatus";
+inline constexpr std::string_view kGpsStatusMsgType = "gps_msgs/msg/GPSStatus";
 
 /// Strategy used to color satellite markers, SNR bars, and table values.
 enum class ColorMode
@@ -64,9 +65,9 @@ enum class ColorMode
 /// Lightweight sRGB color triplet (0-255 per channel) decoupled from Qt.
 struct RgbColor
 {
-  int r{0};  ///< Red channel (0-255).
-  int g{0};  ///< Green channel (0-255).
-  int b{0};  ///< Blue channel (0-255).
+  uint8_t r{0};  ///< Red channel (0-255).
+  uint8_t g{0};  ///< Green channel (0-255).
+  uint8_t b{0};  ///< Blue channel (0-255).
 
   constexpr bool operator==(const RgbColor & other) const noexcept
   {
@@ -128,13 +129,13 @@ struct SkyviewSnapshot
 };
 
 /// @return True when @p msg_type is a supported GPSFix or GPSStatus ROS 2 message type.
-bool is_supported_msg_type(const std::string & msg_type);
+bool is_supported_msg_type(std::string_view msg_type);
 
 /// Serialize a ColorMode to its settings key string ("snr" or "constellation").
 std::string color_mode_to_string(ColorMode mode);
 
 /// Parse a settings string into a ColorMode, defaulting to ColorMode::Snr.
-ColorMode color_mode_from_string(const std::string & value);
+ColorMode color_mode_from_string(std::string_view value);
 
 /// @return Current steady-clock timestamp in seconds for rate and message-age tracking.
 double monotonic_seconds();
@@ -146,7 +147,7 @@ double monotonic_seconds();
 std::string infer_constellation(int32_t prn);
 
 /// @return Display RGB color for a constellation name (falls back to "Unknown" gray).
-RgbColor constellation_rgb(const std::string & constellation);
+RgbColor constellation_rgb(std::string_view constellation);
 
 /// @return Display RGB color for an optional C/N0 SNR value in dB-Hz.
 RgbColor snr_to_rgb(std::optional<int32_t> snr);

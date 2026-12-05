@@ -336,6 +336,8 @@ QString mapviz_stylesheet(const QPalette & palette, const QFont & font)
     "QWidget#GpsSkyviewWidget { background: %1; color: %2; }\n"
     "QFrame#SkyviewSummaryBar { background: %3; border: 1px solid %4; border-radius: %5px; }\n"
     "QFrame#SkyviewSummaryBar QLabel { background: transparent; }\n"
+    "QFrame#SkyviewSummaryBar QLabel[summaryChip=\"true\"] { "
+    "background: %1; border: 1px solid %4; border-radius: %5px; padding: %8px %9px; }\n"
     "QToolTip { background: %6; color: %7; border: 1px solid %4; padding: %8px %9px; }\n")
     .arg(window.name(), text.name(), card.name(), border.name())
     .arg(radius)

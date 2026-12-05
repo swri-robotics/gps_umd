@@ -262,8 +262,8 @@ private:
   void updateSummary(const SkyviewSnapshot & snapshot);
   void updateRateAndAge(const std::vector<double> & arrivals);
   void updateTable(const SkyviewSnapshot & snapshot);
-  /// One summary bar field as rich text: a muted name, then the value in bold.
-  QString summaryField(const QString & name, const QString & value) const;
+  /// One summary bar chip as stacked rich text: small muted labels above bold monospace values.
+  QString summaryGroup(const std::vector<std::pair<QString, QString>> & fields) const;
   /// Fill the satellite count, position, DOP and GPS time labels (empty without a snapshot).
   void updateSummaryFields(const std::optional<SkyviewSnapshot> & snapshot);
   /// Create a new table row's items; prn_occurrence tells repeated PRNs apart.

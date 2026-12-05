@@ -93,7 +93,7 @@ constexpr int kSummaryMarginLeftPx = 6;
 constexpr int kSummaryMarginTopPx = 4;
 constexpr int kSummaryMarginRightPx = 8;
 constexpr int kSummaryMarginBottomPx = 4;
-constexpr int kSummarySpacingPx = 12;
+constexpr int kSummarySpacingPx = 8;
 
 constexpr int kInitialTopicComboMinWidthPx = 160;
 constexpr int kInitialTableMinSectionSizePx = 36;
@@ -116,10 +116,12 @@ constexpr int kAltitudePrecision = 1;
 constexpr int kDopPrecision = 2;
 constexpr int kGpsTimeTooltipPrecision = 3;
 // Summary bar field names are this far from the text color toward the
-// window color; the values keep the full text color.
+// window color; the values keep the full text color in monospace bold.
 constexpr double kSummaryNameMix = 0.45;
-// Between fields within one summary bar label (rich text collapses spaces).
-constexpr const char * kSummaryFieldSeparator = "&nbsp;&nbsp;&nbsp;";
+constexpr double kSummaryLabelFontScale = 0.78;
+constexpr double kMinSummaryLabelPt = 7.0;
+constexpr double kDefaultSummaryLabelPt = 8.0;
+constexpr int kSummaryColumnGapPx = 12;
 constexpr int kRatePrecision = 1;
 
 constexpr int kPrnCol = 0;
@@ -489,24 +491,25 @@ void SkyviewWidget::buildUi()
   status_badge_->setAlignment(Qt::AlignCenter);
   summary_layout->addWidget(status_badge_);
 
-  // Filled by updateSummaryFields(), as rich text: see summaryField().
-  sat_count_label_ = new QLabel(QString(), summary_frame);
-  sat_count_label_->setTextFormat(Qt::RichText);
+  // Filled by updateSummaryFields(), as stacked rich-text cards: see summaryGroup().
+  auto make_summary_chip = [summary_frame](bool visible) {
+      auto * label = new QLabel(QString(), summary_frame);
+      label->setTextFormat(Qt::RichText);
+      label->setProperty("summaryChip", true);
+      label->setVisible(visible);
+      return label;
+    };
+
+  sat_count_label_ = make_summary_chip(true);
   summary_layout->addWidget(sat_count_label_);
 
-  position_label_ = new QLabel(QString(), summary_frame);
-  position_label_->setTextFormat(Qt::RichText);
-  position_label_->setVisible(false);
+  position_label_ = make_summary_chip(false);
   summary_layout->addWidget(position_label_);
 
-  dop_label_ = new QLabel(QString(), summary_frame);
-  dop_label_->setTextFormat(Qt::RichText);
-  dop_label_->setVisible(false);
+  dop_label_ = make_summary_chip(false);
   summary_layout->addWidget(dop_label_);
 
-  time_label_ = new QLabel(QString(), summary_frame);
-  time_label_->setTextFormat(Qt::RichText);
-  time_label_->setVisible(false);
+  time_label_ = make_summary_chip(false);
   summary_layout->addWidget(time_label_);
 
   summary_layout->addStretch(1);
@@ -1137,51 +1140,73 @@ void SkyviewWidget::updateSummary(const SkyviewSnapshot & snapshot)
   updateSummaryFields(snapshot);
 }
 
-QString SkyviewWidget::summaryField(const QString & name, const QString & value) const
+QString SkyviewWidget::summaryGroup(
+  const std::vector<std::pair<QString, QString>> & fields) const
 {
-  // The name in a muted color and the value bold, so "Lat 29.5" reads as a
-  // label and a reading rather than one run of text.
+  if (fields.empty()) {
+    return QString();
+  }
+
+  // Render each metric group as a compact two-row table: small muted field
+  // names on top, bold monospace live values underneath so labels and live
+  // telemetry readings stay visually distinct.
   const QPalette pal = activePalette();
+  const QColor text_color = pal.color(QPalette::Active, QPalette::WindowText);
   const QColor name_color = mix_color(
-    pal.color(QPalette::Active, QPalette::WindowText),
-    pal.color(QPalette::Active, QPalette::Window),
-    kSummaryNameMix);
-  return QStringLiteral("<span style=\"color:%1;\">%2</span> <b>%3</b>")
-         .arg(name_color.name(), name.toHtmlEscaped(), value.toHtmlEscaped());
+    text_color, pal.color(QPalette::Active, QPalette::Window), kSummaryNameMix);
+  const double base_pt = font().pointSizeF();
+  const double label_pt = base_pt > 0.0 ?
+    std::max(kMinSummaryLabelPt, base_pt * kSummaryLabelFontScale) :
+    kDefaultSummaryLabelPt;
+
+  QString header_cells;
+  QString value_cells;
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    const QString pad = (i + 1 < fields.size()) ?
+      QStringLiteral(" padding-right:%1px;").arg(kSummaryColumnGapPx) : QString();
+    header_cells += QStringLiteral(
+      "<td style=\"color:%1; font-size:%2pt; letter-spacing:0.5px;%3\">%4</td>")
+      .arg(name_color.name())
+      .arg(label_pt, 0, 'f', 1)
+      .arg(pad, fields[i].first.toHtmlEscaped());
+    value_cells += QStringLiteral(
+      "<td style=\"color:%1; font-family:monospace;%2\"><b>%3</b></td>")
+      .arg(text_color.name(), pad, fields[i].second.toHtmlEscaped());
+  }
+
+  return QStringLiteral(
+    "<table cellspacing=\"0\" cellpadding=\"0\"><tr>%1</tr><tr>%2</tr></table>")
+         .arg(header_cells, value_cells);
 }
 
 void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & snapshot)
 {
-  const QString separator = QString::fromUtf8(kSummaryFieldSeparator);
-
   sat_count_label_->setText(
-    summaryField(
+    summaryGroup({{
       QStringLiteral("Sats"),
       QStringLiteral("%1 used / %2 visible")
       .arg(snapshot.has_value() ? snapshot->satellites_used : 0)
-      .arg(snapshot.has_value() ? snapshot->satellites_visible : 0)));
+      .arg(snapshot.has_value() ? snapshot->satellites_visible : 0),
+    }}));
 
-  QStringList position_parts;
+  std::vector<std::pair<QString, QString>> position_fields;
   if (snapshot.has_value() && snapshot->latitude.has_value() && snapshot->longitude.has_value()) {
-    position_parts.append(
-      summaryField(
-        QStringLiteral("Lat"),
-        QStringLiteral("%1\u00b0").arg(*snapshot->latitude, 0, 'f', kLatLonPrecision)));
-    position_parts.append(
-      summaryField(
-        QStringLiteral("Lon"),
-        QStringLiteral("%1\u00b0").arg(*snapshot->longitude, 0, 'f', kLatLonPrecision)));
+    position_fields.emplace_back(
+      QStringLiteral("Lat"),
+      QStringLiteral("%1\u00b0").arg(*snapshot->latitude, 0, 'f', kLatLonPrecision));
+    position_fields.emplace_back(
+      QStringLiteral("Lon"),
+      QStringLiteral("%1\u00b0").arg(*snapshot->longitude, 0, 'f', kLatLonPrecision));
     if (snapshot->altitude.has_value()) {
-      position_parts.append(
-        summaryField(
-          QStringLiteral("Alt"),
-          QStringLiteral("%1 m").arg(*snapshot->altitude, 0, 'f', kAltitudePrecision)));
+      position_fields.emplace_back(
+        QStringLiteral("Alt"),
+        QStringLiteral("%1 m").arg(*snapshot->altitude, 0, 'f', kAltitudePrecision));
     }
   }
-  position_label_->setText(position_parts.join(separator));
-  position_label_->setVisible(!position_parts.isEmpty());
+  position_label_->setText(summaryGroup(position_fields));
+  position_label_->setVisible(!position_fields.empty());
 
-  QStringList dop_parts;
+  std::vector<std::pair<QString, QString>> dop_fields;
   if (snapshot.has_value()) {
     const std::array<std::pair<const char *, const std::optional<double> *>, 3> dops = {{
       {"HDOP", &snapshot->hdop},
@@ -1190,22 +1215,21 @@ void SkyviewWidget::updateSummaryFields(const std::optional<SkyviewSnapshot> & s
     }};
     for (const auto & [name, value] : dops) {
       if (value->has_value()) {
-        dop_parts.append(
-          summaryField(
-            QString::fromUtf8(name),
-            QString::number(**value, 'f', kDopPrecision)));
+        dop_fields.emplace_back(
+          QString::fromUtf8(name),
+          QString::number(**value, 'f', kDopPrecision));
       }
     }
   }
-  dop_label_->setText(dop_parts.join(separator));
-  dop_label_->setVisible(!dop_parts.isEmpty());
+  dop_label_->setText(summaryGroup(dop_fields));
+  dop_label_->setVisible(!dop_fields.empty());
 
   QString time_text;
   QString time_tooltip;
   if (snapshot.has_value() && snapshot->gps_time.has_value()) {
     const std::string formatted = format_gps_time(*snapshot->gps_time);
     if (!formatted.empty()) {
-      time_text = summaryField(QStringLiteral("Time"), QString::fromStdString(formatted));
+      time_text = summaryGroup({{QStringLiteral("GPS Time"), QString::fromStdString(formatted)}});
       time_tooltip = QStringLiteral("Reported GPS time (%1 s)")
         .arg(*snapshot->gps_time, 0, 'f', kGpsTimeTooltipPrecision);
     }

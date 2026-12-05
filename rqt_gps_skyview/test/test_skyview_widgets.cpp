@@ -242,12 +242,19 @@ TEST_F(SkyviewWidgetsTest, SkyviewWidgetInteractionAndSettings)
   EXPECT_EQ(widget.satelliteTable()->rowCount(), 6);
   EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D SBAS Fix"));
   const QString sat_count = plain_text(widget.satCountLabel());
-  EXPECT_TRUE(sat_count.contains(QStringLiteral("Sats 4 used / 6 visible")));
-  EXPECT_TRUE(plain_text(widget.positionLabel()).contains(QStringLiteral("Lat 29.424100")));
-  EXPECT_TRUE(plain_text(widget.positionLabel()).contains(QStringLiteral("Alt 200.0 m")));
-  EXPECT_TRUE(plain_text(widget.dopLabel()).contains(QStringLiteral("HDOP 0.85")));
-  // Field names and values are styled apart: the value is bold, the name is not.
+  EXPECT_TRUE(sat_count.contains(QStringLiteral("Sats")));
+  EXPECT_TRUE(sat_count.contains(QStringLiteral("4 used / 6 visible")));
+  const QString position_text = plain_text(widget.positionLabel());
+  EXPECT_TRUE(position_text.contains(QStringLiteral("Lat")));
+  EXPECT_TRUE(position_text.contains(QStringLiteral("29.424100")));
+  EXPECT_TRUE(position_text.contains(QStringLiteral("Alt")));
+  EXPECT_TRUE(position_text.contains(QStringLiteral("200.0 m")));
+  const QString dop_text = plain_text(widget.dopLabel());
+  EXPECT_TRUE(dop_text.contains(QStringLiteral("HDOP")));
+  EXPECT_TRUE(dop_text.contains(QStringLiteral("0.85")));
+  // Field names and values are styled apart: values are bold monospace, names are not.
   EXPECT_TRUE(widget.dopLabel()->text().contains(QStringLiteral("<b>0.85</b>")));
+  EXPECT_TRUE(widget.dopLabel()->text().contains(QStringLiteral("font-family:monospace")));
   EXPECT_FALSE(widget.dopLabel()->text().contains(QStringLiteral("<b>HDOP")));
 
   // Table sorts ascending by PRN by default.
@@ -446,7 +453,7 @@ TEST_F(SkyviewWidgetsTest, DisplaysAndClearsGpsTime)
   msg.time = 1796354853.25;
   widget.applySnapshot(snapshot_from_gps_fix(msg));
   EXPECT_FALSE(widget.timeLabel()->isHidden());
-  EXPECT_TRUE(widget.timeLabel()->text().contains(QStringLiteral("Time")));
+  EXPECT_TRUE(widget.timeLabel()->text().contains(QStringLiteral("GPS Time")));
   EXPECT_TRUE(widget.timeLabel()->text().contains(QStringLiteral("2026-12-04 03:27:33 UTC")));
   EXPECT_TRUE(widget.timeLabel()->toolTip().contains(QStringLiteral("1796354853.250")));
 

@@ -140,7 +140,7 @@ constexpr std::array<std::string_view, 7> kTableHeaders = {
 constexpr std::array<std::string_view, 7> kTableHeaderTooltips = {
   "Satellite PRN identifier",
   "GNSS constellation",
-  "Signal tracked (only for topics that report each signal: GNSSFix, GNSSStatus)",
+  "Signal tracked (only for topics that report each signal: GNSSFix)",
   "Whether satellite is used in navigation fix",
   "Elevation angle (degrees)",
   "Azimuth angle clockwise from North (degrees)",
@@ -215,8 +215,8 @@ private:
   QString text_key_;
 };
 
-// Which occurrence of its PRN a table row holds. A GNSSFix or GNSSStatus
-// topic lists a PRN once per signal, so rows are matched to entries by
+// Which occurrence of its PRN a table row holds. A GNSSFix topic lists a PRN
+// once per signal, so rows are matched to entries by
 // (PRN, occurrence).
 constexpr int kPrnOccurrenceRole = Qt::UserRole + 1;
 
@@ -317,17 +317,10 @@ std::vector<std::pair<std::string, std::string>> discover_supported_topics(
     }
   }
 
-  // Sort fix topics first (they carry position + DOP in addition to
-  // satellites), and GNSS ahead of GPS (it tells signals apart), breaking
-  // ties alphabetically by topic name.
+  // Sort GNSSFix topics ahead of GPSFix (GNSSFix tells signals apart),
+  // breaking ties alphabetically by topic name.
   const auto rank = [](const std::string & msg_type) {
-      if (ends_with(msg_type, "GNSSFix")) {
-        return 0;
-      }
-      if (ends_with(msg_type, "GPSFix")) {
-        return 1;
-      }
-      return ends_with(msg_type, "GNSSStatus") ? 2 : 3;
+      return ends_with(msg_type, "GNSSFix") ? 0 : 1;
     };
   std::sort(
     found.begin(), found.end(),
@@ -444,7 +437,7 @@ void SkyviewWidget::buildUi()
   topic_combo_->setMinimumWidth(kInitialTopicComboMinWidthPx);
   topic_combo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
   topic_combo_->setToolTip(
-    QStringLiteral("Select or enter a GNSSFix, GPSFix, GNSSStatus or GPSStatus topic"));
+    QStringLiteral("Select or enter a GNSSFix or GPSFix topic"));
   connect(
     topic_combo_, QOverload<int>::of(&QComboBox::activated),
     this, &SkyviewWidget::onTopicActivated);
@@ -457,7 +450,7 @@ void SkyviewWidget::buildUi()
 
   refresh_button_ = new QPushButton(QStringLiteral("Refresh"), this);
   refresh_button_->setToolTip(
-    QStringLiteral("Refresh available GNSSFix, GPSFix, GNSSStatus and GPSStatus topics"));
+    QStringLiteral("Refresh available GNSSFix and GPSFix topics"));
   connect(refresh_button_, &QPushButton::clicked, this, [this]() {refreshTopics(false);});
   toolbar->addWidget(refresh_button_);
 
@@ -1003,7 +996,7 @@ void SkyviewWidget::setTopic(
     current_msg_type_.reset();
     pending_topic_.reset();
     skyplot_->setStatusMessage(
-      QStringLiteral("Select a GNSSFix, GPSFix, GNSSStatus or GPSStatus topic"));
+      QStringLiteral("Select a GNSSFix or GPSFix topic"));
     return;
   }
 
@@ -1037,10 +1030,14 @@ void SkyviewWidget::setTopic(
     current_topic_.reset();
     current_msg_type_.reset();
     pending_topic_ = cleaned;
+    // Keep waiting, in case a fix is published there later, but say why when
+    // the topic is already something the skyview can't show.
+    const QString unsupported = unsupportedTopicMessage(cleaned);
     skyplot_->setStatusMessage(
-      QStringLiteral(
-        "Waiting for a GNSSFix, GPSFix, GNSSStatus or GPSStatus publisher on %1...")
-      .arg(QString::fromStdString(cleaned)));
+      unsupported.isEmpty() ?
+      QStringLiteral("Waiting for a GNSSFix or GPSFix publisher on %1...")
+      .arg(QString::fromStdString(cleaned)) :
+      unsupported);
     updating_topic_combo_ = true;
     topic_combo_->setEditText(QString::fromStdString(cleaned));
     updating_topic_combo_ = false;
@@ -1059,18 +1056,6 @@ void SkyviewWidget::setTopic(
       cleaned, qos,
       [this](const gps_msgs::msg::GNSSFix::ConstSharedPtr msg) {
         onGnssFixMsg(msg);
-      });
-  } else if (ends_with(*resolved_type, "GNSSStatus")) {
-    gnss_status_sub_ = node_->create_subscription<gps_msgs::msg::GNSSStatus>(
-      cleaned, qos,
-      [this](const gps_msgs::msg::GNSSStatus::ConstSharedPtr msg) {
-        onGnssStatusMsg(msg);
-      });
-  } else {
-    status_sub_ = node_->create_subscription<gps_msgs::msg::GPSStatus>(
-      cleaned, qos,
-      [this](const gps_msgs::msg::GPSStatus::ConstSharedPtr msg) {
-        onGpsStatusMsg(msg);
       });
   }
 
@@ -1093,9 +1078,7 @@ void SkyviewWidget::setTopic(
 void SkyviewWidget::destroySubscription()
 {
   fix_sub_.reset();
-  status_sub_.reset();
   gnss_fix_sub_.reset();
-  gnss_status_sub_.reset();
 }
 
 void SkyviewWidget::onGpsFixMsg(const gps_msgs::msg::GPSFix::ConstSharedPtr & msg)
@@ -1106,28 +1089,12 @@ void SkyviewWidget::onGpsFixMsg(const gps_msgs::msg::GPSFix::ConstSharedPtr & ms
   ingestSnapshot(snapshot_from_gps_fix(*msg));
 }
 
-void SkyviewWidget::onGpsStatusMsg(const gps_msgs::msg::GPSStatus::ConstSharedPtr & msg)
-{
-  if (!msg) {
-    return;
-  }
-  ingestSnapshot(snapshot_from_gps_status(*msg));
-}
-
 void SkyviewWidget::onGnssFixMsg(const gps_msgs::msg::GNSSFix::ConstSharedPtr & msg)
 {
   if (!msg) {
     return;
   }
   ingestSnapshot(snapshot_from_gnss_fix(*msg));
-}
-
-void SkyviewWidget::onGnssStatusMsg(const gps_msgs::msg::GNSSStatus::ConstSharedPtr & msg)
-{
-  if (!msg) {
-    return;
-  }
-  ingestSnapshot(snapshot_from_gnss_status(*msg));
 }
 
 void SkyviewWidget::ingestSnapshot(SkyviewSnapshot snapshot)
@@ -1174,6 +1141,43 @@ void SkyviewWidget::pollUiUpdate()
   updateRateAndAge(arrivals);
 }
 
+QString SkyviewWidget::unsupportedTopicMessage(const std::string & topic) const
+{
+  if (!node_) {
+    return {};
+  }
+  std::vector<std::string> types;
+  for (const auto & entry : node_->get_topic_names_and_types()) {
+    if (entry.first == topic) {
+      types = entry.second;
+      break;
+    }
+  }
+  if (types.empty()) {
+    return {};
+  }
+  const std::string & msg_type = types.front();
+  const auto slash = msg_type.rfind('/');
+  const QString short_type = QString::fromStdString(
+    slash == std::string::npos ? msg_type : msg_type.substr(slash + 1));
+
+  // Suggest the first fix topic there is, as the topic list would pick it.
+  QString suggestion;
+  const auto fixes = discover_supported_topics(node_);
+  if (!fixes.empty()) {
+    suggestion = QStringLiteral(" such as %1").arg(QString::fromStdString(fixes.front().first));
+  }
+
+  if (msg_type == kGnssStatusMsgType || msg_type == kGpsStatusMsgType) {
+    return QStringLiteral(
+      "%1 is a %2, which has no position, DOPs or time. Select the fix it comes "
+      "with: a GNSSFix or GPSFix topic%3.")
+           .arg(QString::fromStdString(topic), short_type, suggestion);
+  }
+  return QStringLiteral("%1 is a %2. Select a GNSSFix or GPSFix topic%3.")
+         .arg(QString::fromStdString(topic), short_type, suggestion);
+}
+
 void SkyviewWidget::pollDiscovery()
 {
   if (!node_) {
@@ -1191,6 +1195,12 @@ void SkyviewWidget::pollDiscovery()
       const std::string msg_type = it->second;
       refreshTopics(false);
       setTopic(target, msg_type);
+    } else {
+      // A topic given at startup reaches here without passing setTopic().
+      const QString unsupported = unsupportedTopicMessage(*pending_topic_);
+      if (!unsupported.isEmpty() && skyplot_->statusMessage() != unsupported) {
+        skyplot_->setStatusMessage(unsupported);
+      }
     }
   } else if (!current_topic_.has_value()) {
     refreshTopics(true);

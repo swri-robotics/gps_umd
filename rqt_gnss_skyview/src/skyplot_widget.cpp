@@ -188,7 +188,7 @@ QPointF mouse_local_pos(const QMouseEvent * event)
 
 SkyplotWidget::SkyplotWidget(QWidget * parent)
 : QWidget(parent),
-  status_message_(QStringLiteral("Select a GNSSFix, GPSFix, GNSSStatus or GPSStatus topic"))
+  status_message_(QStringLiteral("Select a GNSSFix or GPSFix topic"))
 {
   setMouseTracking(true);
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

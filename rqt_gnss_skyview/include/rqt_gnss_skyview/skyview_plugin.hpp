@@ -63,8 +63,7 @@
 namespace rqt_gnss_skyview
 {
 
-/// rqt C++ plugin visualizing GNSS satellites from GNSSFix, GPSFix, GNSSStatus or
-/// GPSStatus topics.
+/// rqt C++ plugin visualizing GNSS satellites from GNSSFix or GPSFix topics.
 ///
 /// Exported via pluginlib as @c rqt_gnss_skyview::GnssSkyviewPlugin. The plugin
 /// delegates all UI and ROS 2 subscription management to SkyviewWidget, whose

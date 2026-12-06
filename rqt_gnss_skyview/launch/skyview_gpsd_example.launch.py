@@ -177,7 +177,7 @@ def generate_launch_description():
             'topic',
             default_value='/gnss_fix',
             description=(
-                'GNSSFix, GPSFix, GNSSStatus or GPSStatus topic to visualize in '
+                'GNSSFix or GPSFix topic to visualize in '
                 'rqt_gnss_skyview. gpsd_client, launched here, publishes GNSSFix '
                 'on /gnss_fix, which shows each signal of a multi-band receiver.'
             ),

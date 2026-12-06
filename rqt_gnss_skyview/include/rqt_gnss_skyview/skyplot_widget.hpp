@@ -84,6 +84,8 @@ public:
 
   /// Set the centered placeholder text shown when no snapshot is available.
   void setStatusMessage(const QString & message);
+  /// @return The message shown when there is no snapshot to draw.
+  const QString & statusMessage() const noexcept {return status_message_;}
 
   /// Toggle rendering of historical satellite sky tracks.
   void setShowTrails(bool enabled);

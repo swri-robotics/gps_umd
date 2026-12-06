@@ -304,8 +304,7 @@ void fill_fix_summary(SkyviewSnapshot & snapshot, const FixT & msg)
 
 bool is_supported_msg_type(std::string_view msg_type)
 {
-  return msg_type == kGnssFixMsgType || msg_type == kGpsFixMsgType ||
-         msg_type == kGnssStatusMsgType || msg_type == kGpsStatusMsgType;
+  return msg_type == kGnssFixMsgType || msg_type == kGpsFixMsgType;
 }
 
 std::string color_mode_to_string(ColorMode mode)

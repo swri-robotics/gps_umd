@@ -97,7 +97,7 @@ QColor table_snr_color(const RgbColor & rgb, const QPalette & palette);
 /// (with its signal, when known).
 ///
 /// @param satellite_signals The satellite's signals, for a topic that reports each one
-///        (GNSSFix, GNSSStatus). When given, they are listed with their SNRs, ordered by
+///        (GNSSFix). When given, they are listed with their SNRs, ordered by
 ///        signal identifier, in place of the single SNR line.
 QString format_satellite_tooltip(
   const SatelliteInfo & sat, const std::vector<SatelliteInfo> & satellite_signals = {});

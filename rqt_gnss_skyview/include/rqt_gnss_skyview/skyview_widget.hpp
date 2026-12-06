@@ -56,9 +56,7 @@
 #include <vector>
 
 #include <gps_msgs/msg/gnss_fix.hpp>
-#include <gps_msgs/msg/gnss_status.hpp>
 #include <gps_msgs/msg/gps_fix.hpp>
-#include <gps_msgs/msg/gps_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <rqt_gnss_skyview/upstream_headers.hpp>  // IWYU pragma: keep
@@ -95,11 +93,10 @@ struct SkyviewSavedState
   QByteArray right_splitter;  ///< Saved QSplitter state for SNR chart / table.
 };
 
-/// Scan the ROS 2 graph for GNSSFix, GPSFix, GNSSStatus and GPSStatus topics.
+/// Scan the ROS 2 graph for GNSSFix and GPSFix topics.
 ///
 /// @param node Active rclcpp Node (returns an empty vector if null).
-/// @return Sorted (topic_name, msg_type) pairs: GNSSFix topics, then GPSFix,
-///         GNSSStatus and GPSStatus.
+/// @return Sorted (topic_name, msg_type) pairs: GNSSFix topics, then GPSFix.
 std::vector<std::pair<std::string, std::string>> discover_supported_topics(
   const rclcpp::Node::SharedPtr & node);
 
@@ -259,9 +256,10 @@ private:
   static std::string extractTopicName(const std::string & text);
   void destroySubscription();
   void onGpsFixMsg(const gps_msgs::msg::GPSFix::ConstSharedPtr & msg);
-  void onGpsStatusMsg(const gps_msgs::msg::GPSStatus::ConstSharedPtr & msg);
   void onGnssFixMsg(const gps_msgs::msg::GNSSFix::ConstSharedPtr & msg);
-  void onGnssStatusMsg(const gps_msgs::msg::GNSSStatus::ConstSharedPtr & msg);
+  /// Why @p topic can't be shown when it exists with a type the skyview does
+  /// not subscribe to, such as GNSSStatus; empty if it does not exist yet.
+  QString unsupportedTopicMessage(const std::string & topic) const;
   void ingestSnapshot(SkyviewSnapshot snapshot);
 
   void updateSummary(const SkyviewSnapshot & snapshot);
@@ -303,9 +301,7 @@ private:
   QPointer<QScreen> connected_screen_;
 
   rclcpp::Subscription<gps_msgs::msg::GPSFix>::SharedPtr fix_sub_;
-  rclcpp::Subscription<gps_msgs::msg::GPSStatus>::SharedPtr status_sub_;
   rclcpp::Subscription<gps_msgs::msg::GNSSFix>::SharedPtr gnss_fix_sub_;
-  rclcpp::Subscription<gps_msgs::msg::GNSSStatus>::SharedPtr gnss_status_sub_;
   std::string initial_topic_;
   std::optional<std::string> current_topic_;
   std::optional<std::string> current_msg_type_;

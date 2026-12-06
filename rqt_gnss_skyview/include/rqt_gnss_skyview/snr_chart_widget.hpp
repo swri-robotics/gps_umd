@@ -54,7 +54,7 @@ namespace rqt_gnss_skyview
 
 /// Vertical bar chart displaying per-satellite SNR (dB-Hz) sorted by PRN.
 ///
-/// For a topic that reports each signal (GNSSFix, GNSSStatus) there is a bar per
+/// For a topic that reports each signal (GNSSFix) there is a bar per
 /// signal: a satellite's bars sit side by side under one PRN label.
 ///
 /// Auto-scales its vertical ceiling above 50 dB-Hz in 10 dB steps, renders solid bars

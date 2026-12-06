@@ -68,6 +68,7 @@
 #include "rqt_gui_cpp/plugin.h"
 #endif
 
+#include <rqt_gnss_skyview/skyplot_widget.hpp>
 #include <rqt_gnss_skyview/skyview_data.hpp>
 #include <rqt_gnss_skyview/skyview_plugin.hpp>
 #include <rqt_gnss_skyview/skyview_widget.hpp>
@@ -76,9 +77,7 @@ using rqt_gnss_skyview::GnssSkyviewPlugin;
 using rqt_gnss_skyview::SkyviewWidget;
 using rqt_gnss_skyview::discover_supported_topics;
 using rqt_gnss_skyview::kGnssFixMsgType;
-using rqt_gnss_skyview::kGnssStatusMsgType;
 using rqt_gnss_skyview::kGpsFixMsgType;
-using rqt_gnss_skyview::kGpsStatusMsgType;
 
 namespace
 {
@@ -130,22 +129,22 @@ protected:
 
 }  // namespace
 
-TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixAndGpsStatus)
+TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixReliableAndBestEffort)
 {
   const std::string fix_topic = "/test_skyview/extended_fix";
-  const std::string status_topic = "/test_skyview/gps_status";
+  const std::string best_effort_topic = "/test_skyview/best_effort_fix";
 
   auto fix_pub = pub_node_->create_publisher<gps_msgs::msg::GPSFix>(fix_topic, 10);
   rclcpp::QoS best_effort_qos(rclcpp::KeepLast(10));
   best_effort_qos.reliability(rclcpp::ReliabilityPolicy::BestEffort);
-  auto status_pub =
-    pub_node_->create_publisher<gps_msgs::msg::GPSStatus>(status_topic, best_effort_qos);
+  auto best_effort_pub =
+    pub_node_->create_publisher<gps_msgs::msg::GPSFix>(best_effort_topic, best_effort_qos);
 
   auto topics_discovered = [&]() {
       const auto topics = discover_supported_topics(sub_node_);
       std::map<std::string, std::string> by_name(topics.begin(), topics.end());
       return by_name[fix_topic] == kGpsFixMsgType &&
-             by_name[status_topic] == kGpsStatusMsgType;
+             by_name[best_effort_topic] == kGpsFixMsgType;
     };
   ASSERT_TRUE(spinUntil(topics_discovered, 5.0)) << "Timed out waiting for ROS 2 topic discovery";
 
@@ -177,28 +176,32 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGpsFixAndGpsStatus)
   EXPECT_EQ(widget.satelliteTable()->rowCount(), 2);
   EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D Fix"));
 
-  // Switch to BEST_EFFORT GPSStatus topic.
-  widget.setTopic(status_topic);
-  gps_msgs::msg::GPSStatus status_msg;
-  status_msg.status = gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX;
-  status_msg.satellites_used = 1;
-  status_msg.satellite_used_prn = {88};
-  status_msg.satellites_visible = 2;
-  status_msg.satellite_visible_prn = {88, 91};
-  status_msg.satellite_visible_z = {55, 15};
-  status_msg.satellite_visible_azimuth = {12, 199};
-  status_msg.satellite_visible_snr = {36, 21};
+  // Switch to a BEST_EFFORT GPSFix topic.
+  widget.setTopic(best_effort_topic);
+  gps_msgs::msg::GPSFix dgps_msg;
+  dgps_msg.latitude = 30.2672;
+  dgps_msg.longitude = -97.7431;
+  dgps_msg.altitude = 150.0;
+  dgps_msg.status.status = gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX;
+  dgps_msg.status.satellites_used = 1;
+  dgps_msg.status.satellite_used_prn = {88};
+  dgps_msg.status.satellites_visible = 2;
+  dgps_msg.status.satellite_visible_prn = {88, 91};
+  dgps_msg.status.satellite_visible_z = {55, 15};
+  dgps_msg.status.satellite_visible_azimuth = {12, 199};
+  dgps_msg.status.satellite_visible_snr = {36, 21};
 
-  const bool received_status = spinUntil(
+  const bool received_best_effort = spinUntil(
     [&]() {
       widget.pollUiUpdate();
       const auto & snapshot = widget.displayedSnapshot();
-      return snapshot.has_value() && snapshot->source_type == "GPSStatus";
+      const int16_t dgps = gps_msgs::msg::GPSStatus::STATUS_DGPS_FIX;
+      return snapshot.has_value() && snapshot->fix_status == dgps;
     },
     5.0,
-    [&]() {status_pub->publish(status_msg);});
-  ASSERT_TRUE(received_status) << "Did not receive GPSStatus message";
-  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("DGPS Fix"));
+    [&]() {best_effort_pub->publish(dgps_msg);});
+  ASSERT_TRUE(received_best_effort) << "Did not receive the BEST_EFFORT GPSFix message";
+  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D DGPS Fix"));
   EXPECT_EQ(widget.satelliteTable()->rowCount(), 2);
 
   widget.shutdownPlugin();
@@ -219,12 +222,11 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGnssMessages)
   auto gnss_status_pub =
     pub_node_->create_publisher<gps_msgs::msg::GNSSStatus>(gnss_status_topic, 10);
 
-  // Fixes before statuses and GNSS before GPS, whatever the topic names.
+  // Only fixes, GNSS before GPS, whatever the topic names: a status alone has
+  // no position, DOPs or time.
   const std::vector<std::string> expected = {
     gnss_fix_topic + " " + std::string(kGnssFixMsgType),
-    fix_topic + " " + std::string(kGpsFixMsgType),
-    gnss_status_topic + " " + std::string(kGnssStatusMsgType),
-    gps_status_topic + " " + std::string(kGpsStatusMsgType)};
+    fix_topic + " " + std::string(kGpsFixMsgType)};
   std::vector<std::string> discovered;
   auto topics_discovered = [&]() {
       discovered.clear();
@@ -242,7 +244,28 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGnssMessages)
   }
   ASSERT_TRUE(in_order) << "discovered:" << found;
 
+  // A status topic given at startup is explained rather than waited on.
   SkyviewWidget widget(sub_node_, gnss_status_topic);
+  const bool explained = spinUntil(
+    [&]() {
+      widget.pollDiscovery();
+      return widget.skyplotWidget()->statusMessage().contains(
+        QStringLiteral("is a GNSSStatus, which has no position"));
+    },
+    5.0);
+  ASSERT_TRUE(explained) << widget.skyplotWidget()->statusMessage().toStdString();
+  EXPECT_TRUE(
+    widget.skyplotWidget()->statusMessage().contains(
+      QString::fromStdString("such as " + gnss_fix_topic)))
+    << widget.skyplotWidget()->statusMessage().toStdString();
+  EXPECT_FALSE(widget.currentTopic().has_value());
+
+  // And so is one chosen later.
+  widget.setTopic(gps_status_topic);
+  EXPECT_TRUE(
+    widget.skyplotWidget()->statusMessage().contains(QStringLiteral("is a GPSStatus")))
+    << widget.skyplotWidget()->statusMessage().toStdString();
+  EXPECT_FALSE(widget.currentTopic().has_value());
 
   // PRN 9 on GPS L1 C/A and L2 CL, PRN 312 on Galileo E1 C.
   auto signal = [](int32_t prn, uint8_t gnss_id, uint8_t signal_id, double cn0) {
@@ -256,25 +279,33 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGnssMessages)
       entry.used = true;
       return entry;
     };
-  gps_msgs::msg::GNSSStatus msg;
-  msg.status = gps_msgs::msg::GNSSStatus::STATUS_FIX;
-  msg.satellites_used = 2;
-  msg.satellites_visible = 2;
-  msg.satellite_signals = {
+  gps_msgs::msg::GNSSFix gnss_fix;
+  gnss_fix.latitude = 30.2672;
+  gnss_fix.longitude = -97.7431;
+  gnss_fix.altitude = 150.0;
+  gnss_fix.time = 1796354853.0;
+  gnss_fix.status.status = gps_msgs::msg::GNSSStatus::STATUS_FIX;
+  gnss_fix.status.satellites_used = 2;
+  gnss_fix.status.satellites_visible = 2;
+  gnss_fix.status.satellite_signals = {
     signal(9, GNSSSignal::GNSS_ID_GPS, 0, 25.0),
     signal(312, GNSSSignal::GNSS_ID_GALILEO, 0, 33.0),
     signal(9, GNSSSignal::GNSS_ID_GPS, 3, 20.0),
   };
 
+  widget.setTopic(gnss_fix_topic);
   const bool received = spinUntil(
     [&]() {
       widget.pollUiUpdate();
       const auto & snapshot = widget.displayedSnapshot();
-      return snapshot.has_value() && snapshot->source_type == "GNSSStatus";
+      return snapshot.has_value() && snapshot->source_type == "GNSSFix";
     },
     5.0,
-    [&]() {gnss_status_pub->publish(msg);});
-  ASSERT_TRUE(received) << "Did not receive GNSSStatus message";
+    [&]() {gnss_fix_pub->publish(gnss_fix);});
+  ASSERT_TRUE(received) << "Did not receive GNSSFix message";
+  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D Fix"));
+  EXPECT_FALSE(widget.positionLabel()->isHidden());
+  EXPECT_FALSE(widget.timeLabel()->isHidden());
 
   // A row per signal, named.
   QTableWidget * table = widget.satelliteTable();
@@ -296,29 +327,6 @@ TEST_F(SkyviewRosIntegrationTest, DiscoversAndReceivesGnssMessages)
     rows,
     (std::multiset<QString>{QStringLiteral("9 L1 C/A"), QStringLiteral("9 L2 CL"),
       QStringLiteral("312 E1 C")}));
-
-  // GNSSFix carries the same signals with the fix: position and time too.
-  widget.setTopic(gnss_fix_topic);
-  gps_msgs::msg::GNSSFix gnss_fix;
-  gnss_fix.latitude = 30.2672;
-  gnss_fix.longitude = -97.7431;
-  gnss_fix.altitude = 150.0;
-  gnss_fix.time = 1796354853.0;
-  gnss_fix.status = msg;
-  const bool received_fix = spinUntil(
-    [&]() {
-      widget.pollUiUpdate();
-      const auto & snapshot = widget.displayedSnapshot();
-      return snapshot.has_value() && snapshot->source_type == "GNSSFix";
-    },
-    5.0,
-    [&]() {gnss_fix_pub->publish(gnss_fix);});
-  ASSERT_TRUE(received_fix) << "Did not receive GNSSFix message";
-  EXPECT_EQ(widget.statusBadge()->text(), QStringLiteral("3D Fix"));
-  EXPECT_FALSE(widget.positionLabel()->isHidden());
-  EXPECT_FALSE(widget.timeLabel()->isHidden());
-  EXPECT_EQ(table->rowCount(), 3);
-  EXPECT_FALSE(table->isColumnHidden(signal_col));
 
   widget.shutdownPlugin();
 }

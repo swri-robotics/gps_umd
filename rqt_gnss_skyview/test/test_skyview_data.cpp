@@ -355,11 +355,13 @@ TEST(SkyviewDataTest, GpsTimeExtractionAndFormatting)
   EXPECT_FALSE(snapshot_from_gps_status(status, 1.0).gps_time.has_value());
 }
 
-TEST(SkyviewDataTest, SupportsGnssTopics)
+TEST(SkyviewDataTest, SupportsOnlyFixTopics)
 {
   EXPECT_TRUE(is_supported_msg_type("gps_msgs/msg/GNSSFix"));
-  EXPECT_TRUE(is_supported_msg_type("gps_msgs/msg/GNSSStatus"));
-  EXPECT_TRUE(is_supported_msg_type("gps_msgs/msg/GPSStatus"));
+  EXPECT_TRUE(is_supported_msg_type("gps_msgs/msg/GPSFix"));
+  // A status alone has no position, DOPs or time for the summary.
+  EXPECT_FALSE(is_supported_msg_type("gps_msgs/msg/GNSSStatus"));
+  EXPECT_FALSE(is_supported_msg_type("gps_msgs/msg/GPSStatus"));
   EXPECT_FALSE(is_supported_msg_type("gps_msgs/msg/GNSSSignal"));
 }
 

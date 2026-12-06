@@ -85,7 +85,7 @@ void print_usage(std::string_view program)
     << "Usage: " << program << " [OPTIONS] [--ros-args ...]\n"
     << "\n"
     << "Options:\n"
-    << "  --topic <TOPIC>   Initial GNSSFix, GPSFix, GNSSStatus or GPSStatus topic\n"
+    << "  --topic <TOPIC>   Initial GNSSFix or GPSFix topic\n"
     << "  -h, --help        Show this help message and exit\n";
 }
 

@@ -57,10 +57,10 @@ inline constexpr std::string_view kGpsFixMsgType = "gps_msgs/msg/GPSFix";
 /// ROS 2 type name for gps_msgs/msg/GNSSFix topics, which keep each signal.
 inline constexpr std::string_view kGnssFixMsgType = "gps_msgs/msg/GNSSFix";
 
-/// ROS 2 type name for gps_msgs/msg/GPSStatus topics.
+/// ROS 2 type name for gps_msgs/msg/GPSStatus, the status inside a GPSFix.
 inline constexpr std::string_view kGpsStatusMsgType = "gps_msgs/msg/GPSStatus";
 
-/// ROS 2 type name for gps_msgs/msg/GNSSStatus topics, which keep each signal.
+/// ROS 2 type name for gps_msgs/msg/GNSSStatus, the status inside a GNSSFix.
 inline constexpr std::string_view kGnssStatusMsgType = "gps_msgs/msg/GNSSStatus";
 
 /// Strategy used to color satellite markers, SNR bars, and table values.
@@ -146,8 +146,9 @@ struct SkyviewSnapshot
   std::optional<double> gps_time;     ///< Receiver-reported GPS time in Unix seconds (GPSFix, > 0).
 };
 
-/// @return True when @p msg_type is a supported GNSSFix, GPSFix, GNSSStatus or
-///         GPSStatus type.
+/// @return True when @p msg_type is a type the skyview subscribes to: GNSSFix or
+///         GPSFix. GNSSStatus and GPSStatus are only read inside a fix: on
+///         their own they have no position, DOPs or time for the summary.
 bool is_supported_msg_type(std::string_view msg_type);
 
 /// Serialize a ColorMode to its settings key string ("snr" or "constellation").

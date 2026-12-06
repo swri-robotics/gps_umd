@@ -510,7 +510,7 @@ QString format_satellite_tooltip(
   QString snr_str = (sat.snr.has_value() && *sat.snr > 0) ?
     QStringLiteral("%1 dB-Hz").arg(*sat.snr) :
     QStringLiteral("N/A");
-  // Which signal the SNR is of, for a topic that says (GNSSFix, GNSSStatus).
+  // Which signal the SNR is of, for a topic that says (GNSSFix).
   if (!sat.signal.empty()) {
     snr_str += QStringLiteral(" (%1)").arg(QString::fromStdString(sat.signal));
   }

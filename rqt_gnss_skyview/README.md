@@ -1,21 +1,21 @@
 # rqt_gnss_skyview
 
-An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise ratio (SNR) bar chart, and sortable satellite status table from `gps_msgs/msg/GNSSFix`, `GPSFix`, `GNSSStatus` and `GPSStatus` topics.
+An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise ratio (SNR) bar chart, and sortable satellite status table from `gps_msgs/msg/GNSSFix` and `GPSFix` topics.
 
 ![rqt_gnss_skyview screenshot](doc/skyview_screenshot.png)
 
-> **Note:** `sensor_msgs/msg/NavSatFix` does not carry per-satellite positions or SNRs, so this plugin subscribes to `gps_msgs/msg/GNSSFix` (published by `gpsd_client` on `/gnss_fix`, by default on Rolling or with `publish_gnss` set) or `gps_msgs/msg/GPSFix` (on `/extended_fix`, by default on released distros), or to their `GNSSStatus` and `GPSStatus`.
+> **Note:** `sensor_msgs/msg/NavSatFix` does not carry per-satellite positions or SNRs, so this plugin subscribes to `gps_msgs/msg/GNSSFix` (published by `gpsd_client` on `/gnss_fix`, by default on Rolling or with `publish_gnss` set) or `gps_msgs/msg/GPSFix` (on `/extended_fix`, by default on released distros). It doesn't subscribe to `GNSSStatus` or `GPSStatus` topics such as `/gnss_status`: a status on its own has no position, DOPs or time for the summary, and the fix carries the same status. Choosing one shows a message saying so.
 
 ## Features
 
 - **Polar skyplot**: Equidistant projection with 0°/30°/60°/90° elevation rings and 30° azimuth spokes (North up, clockwise). Filled circular markers denote satellites used in the fix; smaller outlined rounded-square markers denote visible but unused satellites.
 - **SNR bar chart**: Live C/N0 bar chart synchronized with skyplot and table selection.
 - **Satellite table**: Sortable table showing PRN, constellation (inferred from NMEA/GPSd PRN ranges unless the topic says), used flag, elevation, azimuth, and SNR.
-- **Multi-band signals**: On a `GNSSFix` or `GNSSStatus` topic (`gpsd_client`'s `/gnss_fix` and `/gnss_status`), each signal a satellite is tracked on gets its own table row, named in a Signal column (L1 C/A, L2 CL, E5b I, ...), and its own bar in the SNR chart, grouped under the satellite's PRN; the skyplot keeps one marker per satellite, whose tooltip lists its signals. `GPSFix` and `GPSStatus` can't tell signals apart, so a PRN they list more than once is shown once, with its strongest SNR.
+- **Multi-band signals**: On a `GNSSFix` topic (`gpsd_client`'s `/gnss_fix`), each signal a satellite is tracked on gets its own table row, named in a Signal column (L1 C/A, L2 CL, E5b I, ...), and its own bar in the SNR chart, grouped under the satellite's PRN; the skyplot keeps one marker per satellite, whose tooltip lists its signals. `GPSFix` can't tell signals apart, so a PRN it lists more than once is shown once, with its strongest SNR.
 - **Color modes**: Switch between SNR signal-strength bands and inferred GNSS constellation colors.
 - **Sky tracks**: Optional historical trail overlay showing satellite paths across the sky.
-- **Fix summary**: Displays fix status badge, used/visible counts, message rate/age, and (for `GNSSFix` and `GPSFix`) position, HDOP/VDOP/PDOP, and reported GPS time (UTC).
-- **Flexible topic discovery & QoS**: Automatically discovers `GNSSFix`, `GPSFix`, `GNSSStatus` and `GPSStatus` topics (preferring them in that order), connects to both `RELIABLE` and `BEST_EFFORT` publishers, and waits automatically if a topic passed on the command line starts publishing later.
+- **Fix summary**: Displays fix status badge, used/visible counts, message rate/age, position, HDOP/VDOP/PDOP, and reported GPS time (UTC).
+- **Flexible topic discovery & QoS**: Automatically discovers `GNSSFix` and `GPSFix` topics (preferring `GNSSFix`), connects to both `RELIABLE` and `BEST_EFFORT` publishers, and waits automatically if a topic passed on the command line starts publishing later.
 
 ## Usage
 

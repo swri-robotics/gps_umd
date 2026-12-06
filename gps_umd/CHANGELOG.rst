@@ -2,6 +2,13 @@
 Changelog for package gps_umd
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#140 <https://github.com/swri-robotics/gps_umd/issues/140>`_)
+* Adding raw GPSd logging (`#133 <https://github.com/swri-robotics/gps_umd/issues/133>`_)
+* Contributors: David Anthony
+
 3.1.1 (2026-08-15)
 ------------------
 

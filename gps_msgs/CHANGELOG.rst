@@ -2,6 +2,19 @@
 Changelog for package gps_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Adding support for GPSd 3.28 (`#226 <https://github.com/swri-robotics/gps_umd/issues/226>`_)
+* Guard ../tools tests in gps_msgs/CMakeLists.txt for standalone builds (`#211 <https://github.com/swri-robotics/gps_umd/issues/211>`_)
+* Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)
+* Re-add mapping between ROS 1 and ROS 2 using rosbridge (`#200 <https://github.com/swri-robotics/gps_umd/issues/200>`_)
+* Report dead-reckoned, time-only and simulated fixes on extended_fix (`#189 <https://github.com/swri-robotics/gps_umd/issues/189>`_)
+* Add BSD license headers and enable ament_copyright (`#143 <https://github.com/swri-robotics/gps_umd/issues/143>`_)
+* Enable flake8 and pep257 (`#141 <https://github.com/swri-robotics/gps_umd/issues/141>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#140 <https://github.com/swri-robotics/gps_umd/issues/140>`_)
+* Adding raw GPSd logging (`#133 <https://github.com/swri-robotics/gps_umd/issues/133>`_)
+* Contributors: David Anthony, Fabian Hirmann
+
 3.1.1 (2026-08-15)
 ------------------
 

@@ -2,6 +2,39 @@
 Changelog for package gps_tools
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Enabling Include What You Use and cleaning up includes (`#219 <https://github.com/swri-robotics/gps_umd/issues/219>`_)
+* Log UTM zone at DEBUG instead of INFO in UtmOdometryToNavSatFixComponent (`#218 <https://github.com/swri-robotics/gps_umd/issues/218>`_)
+* Handle lowercase bands, spaces, and null zone in UTMtoLL() (`#213 <https://github.com/swri-robotics/gps_umd/issues/213>`_)
+* Fix empty zone parameter, bare frame_id zone, and non-finite positions in UtmOdometryToNavSatFixComponent (`#212 <https://github.com/swri-robotics/gps_umd/issues/212>`_)
+* Use VOLATILE durability for fix_translator subscriptions (`#208 <https://github.com/swri-robotics/gps_umd/issues/208>`_)
+* Fixing linter failure (`#207 <https://github.com/swri-robotics/gps_umd/issues/207>`_)
+* Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)
+* Improving handling of uncertainty in covariances with UTM conversion (`#205 <https://github.com/swri-robotics/gps_umd/issues/205>`_)
+* Deprecate conversions.h and move functionality to conversions.hpp (`#201 <https://github.com/swri-robotics/gps_umd/issues/201>`_)
+* Drop the shutdown test that signals during node construction (`#197 <https://github.com/swri-robotics/gps_umd/issues/197>`_)
+* Port bag_converter to rosbag2 (`#195 <https://github.com/swri-robotics/gps_umd/issues/195>`_)
+* Exit fix_translator cleanly on a signal during startup (`#192 <https://github.com/swri-robotics/gps_umd/issues/192>`_)
+* Report dead-reckoned, time-only and simulated fixes on extended_fix (`#189 <https://github.com/swri-robotics/gps_umd/issues/189>`_)
+* Stop fix_translator hanging on a signal under load (`#185 <https://github.com/swri-robotics/gps_umd/issues/185>`_)
+* Load fix_translator in tests without SourceFileLoader.load_module() (`#181 <https://github.com/swri-robotics/gps_umd/issues/181>`_)
+* Exit fix_translator cleanly on SIGINT and SIGTERM (`#179 <https://github.com/swri-robotics/gps_umd/issues/179>`_)
+* Drop fixes without a position in UtmOdometryComponent (`#171 <https://github.com/swri-robotics/gps_umd/issues/171>`_)
+* Install gps_tools' scripts where ros2 run finds them (`#163 <https://github.com/swri-robotics/gps_umd/issues/163>`_)
+* Treat SERVICE_COMPASS as BeiDou in gps_message_converter (`#161 <https://github.com/swri-robotics/gps_umd/issues/161>`_)
+* Fix fix_translator on Iron and later, map GPSFix statuses to NavSatFix (`#156 <https://github.com/swri-robotics/gps_umd/issues/156>`_)
+* Fix utm components interpretation (`#154 <https://github.com/swri-robotics/gps_umd/issues/154>`_)
+* Enable cppcheck (`#145 <https://github.com/swri-robotics/gps_umd/issues/145>`_)
+* Enable cpplint (`#144 <https://github.com/swri-robotics/gps_umd/issues/144>`_)
+* Add BSD license headers and enable ament_copyright (`#143 <https://github.com/swri-robotics/gps_umd/issues/143>`_)
+* Reformat C++ with ament_uncrustify and enable uncrustify (`#142 <https://github.com/swri-robotics/gps_umd/issues/142>`_)
+* Enable flake8 and pep257 (`#141 <https://github.com/swri-robotics/gps_umd/issues/141>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#140 <https://github.com/swri-robotics/gps_umd/issues/140>`_)
+* Cleaning up build dependencies, versions, scope, etc. (`#137 <https://github.com/swri-robotics/gps_umd/issues/137>`_)
+* Adding raw GPSd logging (`#133 <https://github.com/swri-robotics/gps_umd/issues/133>`_)
+* Contributors: David Anthony
+
 3.1.1 (2026-08-15)
 ------------------
 

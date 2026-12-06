@@ -2,6 +2,46 @@
 Changelog for package gpsd_client
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix undecodable GPSd reports disconnecting device (`#228 <https://github.com/swri-robotics/gps_umd/issues/228>`_)
+* Adding support for GPSd 3.28 (`#226 <https://github.com/swri-robotics/gps_umd/issues/226>`_)
+* Add skyview visualization (`#223 <https://github.com/swri-robotics/gps_umd/issues/223>`_)
+* Fixing satellites not reported on /extended_fix (`#222 <https://github.com/swri-robotics/gps_umd/issues/222>`_)
+* Enabling Include What You Use and cleaning up includes (`#219 <https://github.com/swri-robotics/gps_umd/issues/219>`_)
+* Fix nested member guards, array depth, typedef cache, and dead code in generate_raw_msgs.py (`#217 <https://github.com/swri-robotics/gps_umd/issues/217>`_)
+* Map GPSFix err to sep and err_horz to eph (gated by legacy_fix_semantics) (`#216 <https://github.com/swri-robotics/gps_umd/issues/216>`_)
+* Guard NavSatFix GPS timestamp against post-2038 and out-of-range values (`#215 <https://github.com/swri-robotics/gps_umd/issues/215>`_)
+* Validate reconnect_interval against non-finite and overflowing values (`#214 <https://github.com/swri-robotics/gps_umd/issues/214>`_)
+* Publish gpsd_raw per report inside the read loop (`#210 <https://github.com/swri-robotics/gps_umd/issues/210>`_)
+* Clamp skyview satellite counts and guard NaN-to-int casts in GpsdParserBase (`#209 <https://github.com/swri-robotics/gps_umd/issues/209>`_)
+* Fixing linter failure (`#207 <https://github.com/swri-robotics/gps_umd/issues/207>`_)
+* Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)
+* Improving handling of uncertainty in covariances with UTM conversion (`#205 <https://github.com/swri-robotics/gps_umd/issues/205>`_)
+* Reconnect to GPSd when it goes away (`#199 <https://github.com/swri-robotics/gps_umd/issues/199>`_)
+* Publish NaN, not zeros, in extended_fix without a fix (`#193 <https://github.com/swri-robotics/gps_umd/issues/193>`_)
+* Report dead-reckoned, time-only and simulated fixes on extended_fix (`#189 <https://github.com/swri-robotics/gps_umd/issues/189>`_)
+* Publish position covariance as variances, and fill it on extended_fix (`#187 <https://github.com/swri-robotics/gps_umd/issues/187>`_)
+* Give test_gpsd_client_launch the libgps library path (`#177 <https://github.com/swri-robotics/gps_umd/issues/177>`_)
+* Stop gpsd_client from blocking its executor (`#175 <https://github.com/swri-robotics/gps_umd/issues/175>`_)
+* Test gpsd_client-launch.py and declare what it needs (`#173 <https://github.com/swri-robotics/gps_umd/issues/173>`_)
+* Fix a hang in test_gpsd_client_node's executor teardown (`#169 <https://github.com/swri-robotics/gps_umd/issues/169>`_)
+* Clamp gpsd_client's publish_rate to 1000 Hz (`#167 <https://github.com/swri-robotics/gps_umd/issues/167>`_)
+* Publish altitude above the WGS 84 ellipsoid (`#165 <https://github.com/swri-robotics/gps_umd/issues/165>`_)
+* Refactoring how gps.h is included so it does not have collide with other constants (`#159 <https://github.com/swri-robotics/gps_umd/issues/159>`_)
+* Stamp NavSatFix with the node clock when a report has no time (`#157 <https://github.com/swri-robotics/gps_umd/issues/157>`_)
+* Enable cppcheck (`#145 <https://github.com/swri-robotics/gps_umd/issues/145>`_)
+* Enable cpplint (`#144 <https://github.com/swri-robotics/gps_umd/issues/144>`_)
+* Add BSD license headers and enable ament_copyright (`#143 <https://github.com/swri-robotics/gps_umd/issues/143>`_)
+* Reformat C++ with ament_uncrustify and enable uncrustify (`#142 <https://github.com/swri-robotics/gps_umd/issues/142>`_)
+* Enable flake8 and pep257 (`#141 <https://github.com/swri-robotics/gps_umd/issues/141>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#140 <https://github.com/swri-robotics/gps_umd/issues/140>`_)
+* Cleaning up build dependencies, versions, scope, etc. (`#137 <https://github.com/swri-robotics/gps_umd/issues/137>`_)
+* Add option to launch as a managed lifecycle node (`#136 <https://github.com/swri-robotics/gps_umd/issues/136>`_)
+* Marking covariance as UNKNOWN when value is NaN (`#134 <https://github.com/swri-robotics/gps_umd/issues/134>`_)
+* Adding raw GPSd logging (`#133 <https://github.com/swri-robotics/gps_umd/issues/133>`_)
+* Contributors: David Anthony
+
 3.1.1 (2026-08-15)
 ------------------
 * Improved check for constant definition, and adding dependency on pkg-config to find gpsd (`#128 <https://github.com/swri-robotics/gps_umd/issues/128>`_)

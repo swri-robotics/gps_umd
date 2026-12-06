@@ -1,0 +1,169 @@
+/* Qt Style Sheet template for rqt_gnss_skyview.
+ *
+ * Double-brace placeholders are substituted at runtime by
+ * skyview_stylesheet() in src/skyview_theme.cpp using the active QPalette
+ * (System, Light, or Dark) and font-height-scaled metrics.
+ */
+
+QWidget#GnssSkyviewWidget {
+  background: {{window}};
+  color: {{text}};
+}
+
+QFrame#SkyviewSummaryBar {
+  background: {{card}};
+  border: 1px solid {{border}};
+  border-radius: {{radius}}px;
+}
+
+QFrame#SkyviewSummaryBar QLabel {
+  background: transparent;
+}
+
+QFrame#SkyviewSummaryBar QLabel[summaryChip="true"] {
+  background: {{window}};
+  border: 1px solid {{border}};
+  border-radius: {{radius}}px;
+  padding: {{tooltip_pad_v}}px {{tooltip_pad_h}}px;
+}
+
+QToolTip {
+  background: {{tooltip}};
+  color: {{tooltip_text}};
+  border: 1px solid {{border}};
+  padding: {{tooltip_pad_v}}px {{tooltip_pad_h}}px;
+}
+
+QPushButton {
+  background: {{button}};
+  color: {{text}};
+  border: 1px solid {{border}};
+  border-radius: {{radius}}px;
+  padding: {{pad_v}}px {{pad_h}}px;
+}
+
+QPushButton:hover {
+  background: {{button_hover}};
+  border-color: {{border_strong}};
+}
+
+QPushButton:pressed {
+  background: {{button_pressed}};
+}
+
+QPushButton:checked {
+  background: {{button_checked}};
+  border-color: {{accent}};
+}
+
+QPushButton:focus,
+QPushButton:default {
+  border-color: {{accent}};
+}
+
+QPushButton:disabled {
+  background: {{window}};
+  border-color: {{border}};
+}
+
+QComboBox {
+  background: {{base}};
+  color: {{text}};
+  border: 1px solid {{border}};
+  border-radius: {{radius}}px;
+  padding: {{pad_v}}px {{combo_pad_h}}px;
+}
+
+QComboBox:hover {
+  border-color: {{border_strong}};
+}
+
+QComboBox:focus {
+  border-color: {{accent}};
+}
+
+QComboBox QAbstractItemView {
+  background: {{base}};
+  color: {{text}};
+  border: 1px solid {{border_strong}};
+  selection-background-color: {{accent}};
+  selection-color: {{accent_text}};
+}
+
+QSplitter::handle {
+  background: {{window}};
+  width: {{splitter_w}}px;
+  height: {{splitter_w}}px;
+}
+
+QSplitter::handle:hover {
+  background: {{accent}};
+}
+
+QTableWidget {
+  background: {{base}};
+  alternate-background-color: {{alt_base}};
+  color: {{text}};
+  gridline-color: {{border}};
+  border: 1px solid {{border}};
+  border-radius: {{radius}}px;
+  selection-background-color: {{accent}};
+  selection-color: {{accent_text}};
+}
+
+QHeaderView::section {
+  background: {{header}};
+  color: {{text}};
+  border: none;
+  border-bottom: 1px solid {{border}};
+  border-right: 1px solid {{border}};
+  padding: {{pad_v}}px 3px;
+  font-weight: bold;
+}
+
+QHeaderView::section:hover {
+  background: {{header_hover}};
+}
+
+QScrollBar:vertical {
+  background: transparent;
+  width: {{scroll_w}}px;
+  margin: 0px;
+}
+
+QScrollBar:horizontal {
+  background: transparent;
+  height: {{scroll_w}}px;
+  margin: 0px;
+}
+
+QScrollBar::handle {
+  background: {{scroll}};
+  border-radius: {{scroll_radius}}px;
+}
+
+QScrollBar::handle:vertical {
+  min-height: {{scroll_min}}px;
+  margin: 2px;
+}
+
+QScrollBar::handle:horizontal {
+  min-width: {{scroll_min}}px;
+  margin: 2px;
+}
+
+QScrollBar::handle:hover,
+QScrollBar::handle:pressed {
+  background: {{scroll_hover}};
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line {
+  width: 0px;
+  height: 0px;
+}
+
+QScrollBar::add-page,
+QScrollBar::sub-page {
+  background: none;
+}

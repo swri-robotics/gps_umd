@@ -1,6 +1,7 @@
 // *****************************************************************************
 //
 // Copyright (c) 2010, Ken Tossell
+// Copyright (c) 2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -36,8 +37,13 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include <gps_msgs/msg/gps_status.hpp>
+#include <gps_msgs/msg/gnss_fix.hpp>
+#include <gps_msgs/msg/gnss_signal.hpp>
+#include <gps_msgs/msg/gnss_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/nav_sat_status.hpp>
 
@@ -64,6 +70,85 @@ int32_t toSatelliteInt(double value)
     return 0;
   }
   return static_cast<int32_t>(std::clamp(value, kMin, kMax));
+}
+
+/// One satellite, with however many signals GPSd reported for it.
+struct Satellite
+{
+  int strongest{0};   ///< skyview[] index of the signal with the highest SNR.
+  bool used{false};   ///< True if any of its signals is used in the solution.
+};
+
+/// The visible satellites, in the order GPSd first lists them.
+struct Satellites
+{
+  std::vector<Satellite> satellites;
+  /// How many skyview[] entries are marked used but are a second or later
+  /// signal of a satellite that already has one. libgps counts used signals,
+  /// not satellites, so this is what satellites_used is too high by.
+  int extra_used_signals{0};
+};
+
+/* Multi-band receivers -- a u-blox F9P, for one -- report each signal they
+ * track as its own skyview[] entry, so a dual-band GPS satellite appears twice
+ * with the same PRN: once for L1 C/A and once for L2 CL. Group the entries by
+ * PRN, which GPSd keeps unique across constellations. An entry without a PRN
+ * can't be matched to anything and is its own satellite.
+ */
+Satellites groupSignals(const gps_data_t & data, int visible)
+{
+  // A NaN SNR is weaker than any number, so a real one always wins.
+  const auto strength = [](double ss) {
+      return std::isfinite(ss) ? ss : -std::numeric_limits<double>::infinity();
+    };
+
+  Satellites result;
+  result.satellites.reserve(static_cast<std::size_t>(visible));
+  std::unordered_map<int, std::size_t> by_prn;
+  for (int i = 0; i < visible; ++i) {
+    const auto & signal = data.skyview[i];
+    const int prn = signal.PRN;
+    const auto found = prn > 0 ? by_prn.find(prn) : by_prn.end();
+    if (found == by_prn.end()) {
+      if (prn > 0) {
+        by_prn.emplace(prn, result.satellites.size());
+      }
+      result.satellites.push_back(Satellite{i, signal.used});
+      continue;
+    }
+    Satellite & satellite = result.satellites[found->second];
+    if (signal.used) {
+      if (satellite.used) {
+        ++result.extra_used_signals;
+      }
+      satellite.used = true;
+    }
+    if (strength(signal.ss) > strength(data.skyview[satellite.strongest].ss)) {
+      satellite.strongest = i;
+    }
+  }
+  return result;
+}
+
+/* The satellite counts both status messages share. satellites_used starts
+ * from GPSd's own count rather than from the used flags, as it always has, and
+ * loses only the extra signals.
+ */
+template<typename StatusT>
+void fillSatelliteCounts(const gps_data_t & data, const Satellites & grouped, StatusT & status)
+{
+  const int used = std::max(
+    0, std::clamp(data.satellites_used, 0, MAXCHANNELS) - grouped.extra_used_signals);
+  status.satellites_used = static_cast<uint16_t>(used);
+  status.satellites_visible = static_cast<uint16_t>(grouped.satellites.size());
+}
+
+constexpr double kDegToRad = M_PI / 180.0;
+
+/// GPSd's degrees in radians, as REP 103 has angles. NaN stays NaN.
+double toRadians(double degrees)
+{
+  return degrees * kDegToRad;
 }
 }  // namespace
 
@@ -144,7 +229,7 @@ bool GpsdParserBase::hasValidVariance(const gps_data_t & data)
   return horizontal && std::isfinite(data.fix.epv);
 }
 
-int16_t GpsdParserBase::mapGpsFixStatus(int gpsd_status, bool sbas_used) const
+int16_t GpsdParserBase::mapGpsFixStatus(int gpsd_status, bool sbas_used, bool legacy)
 {
   using gps_msgs::msg::GPSStatus;
   /* Dead-reckoned, simulated and time-only positions each get their own
@@ -154,7 +239,6 @@ int16_t GpsdParserBase::mapGpsFixStatus(int gpsd_status, bool sbas_used) const
    * NavSatStatus has no room for them, so fix reports them as STATUS_FIX.
    * GNSSDR is a GNSS solution aided by dead reckoning, so it stays a fix.
    */
-  const bool legacy = context_.legacy_fix_semantics;
   switch (gpsd_status) {
     case gps_h::kStatusDgps:
       return sbas_used ? GPSStatus::STATUS_SBAS_FIX : GPSStatus::STATUS_DGPS_FIX;
@@ -187,65 +271,46 @@ int8_t GpsdParserBase::mapNavSatStatus(int gpsd_status, bool sbas_used)
   }
 }
 
+GpsdParserBase::FixStatus GpsdParserBase::fixStatus(const gps_data_t & data, bool legacy) const
+{
+  FixStatus result;
+  if (!((data.fix.mode == MODE_2D) || (data.fix.mode == MODE_3D)) ||
+    (context_.check_fix_by_variance && !hasValidVariance(data)))
+  {
+    return result;
+  }
+
+  const int gpsd_status = getFixStatus(data);
+  if (gpsd_status == gps_h::kStatusSim) {
+    RCLCPP_WARN_ONCE(
+      rclcpp::get_logger("gpsd_client"),
+      "GPSd reports a simulated fix; positions are not from a receiver");
+  }
+
+  /* A dead-reckoned position has no GNSS in it, and GPSFix has no source bit
+   * for the odometry or inertial sensors it came from, so it claims none.
+   */
+  using gps_msgs::msg::GPSStatus;
+  const bool dead_reckoned = !legacy && gpsd_status == gps_h::kStatusDr;
+  result.has_fix = true;
+  result.motion_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_POINTS;
+  result.orientation_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_POINTS;
+  result.position_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_GPS;
+  result.status = mapGpsFixStatus(gpsd_status, sbasAugmented(data), legacy);
+  return result;
+}
+
 gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
   const gps_data_t & data,
   const rclcpp::Time & stamp) const
 {
-  gps_msgs::msg::GPSFix fix;
-  gps_msgs::msg::GPSStatus status;
+  const FixStatus fix_status = fixStatus(data, context_.legacy_fix_semantics);
 
-  status.header.stamp = stamp;
+  gps_msgs::msg::GPSFix fix;
   fix.header.stamp = stamp;
   fix.header.frame_id = context_.frame_id;
 
-  const int visible = clampedVisibleSatellites(data);
-  const int used = std::clamp(data.satellites_used, 0, MAXCHANNELS);
-
-  status.satellites_used = static_cast<uint16_t>(used);
-
-  status.satellite_used_prn.reserve(static_cast<std::size_t>(std::min(used, visible)));
-  for (int i = 0; i < visible; ++i) {
-    if (data.skyview[i].used) {
-      status.satellite_used_prn.push_back(data.skyview[i].PRN);
-    }
-  }
-
-  status.satellites_visible = static_cast<uint16_t>(visible);
-
-  status.satellite_visible_prn.resize(static_cast<std::size_t>(visible));
-  status.satellite_visible_z.resize(static_cast<std::size_t>(visible));
-  status.satellite_visible_azimuth.resize(static_cast<std::size_t>(visible));
-  status.satellite_visible_snr.resize(static_cast<std::size_t>(visible));
-
-  for (int i = 0; i < visible; ++i) {
-    status.satellite_visible_prn[i] = data.skyview[i].PRN;
-    status.satellite_visible_z[i] = toSatelliteInt(data.skyview[i].elevation);
-    status.satellite_visible_azimuth[i] = toSatelliteInt(data.skyview[i].azimuth);
-    status.satellite_visible_snr[i] = toSatelliteInt(data.skyview[i].ss);
-  }
-
-  if (((data.fix.mode == MODE_2D) || (data.fix.mode == MODE_3D)) &&
-    (!context_.check_fix_by_variance || hasValidVariance(data)))
-  {
-    const int gpsd_status = getFixStatus(data);
-    if (gpsd_status == gps_h::kStatusSim) {
-      RCLCPP_WARN_ONCE(
-        rclcpp::get_logger("gpsd_client"),
-        "GPSd reports a simulated fix; positions are not from a receiver");
-    }
-
-    /* A dead-reckoned position has no GNSS in it, and GPSFix has no source bit
-     * for the odometry or inertial sensors it came from, so it claims none.
-     */
-    using gps_msgs::msg::GPSStatus;
-    const bool dead_reckoned =
-      !context_.legacy_fix_semantics && gpsd_status == gps_h::kStatusDr;
-    status.motion_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_POINTS;
-    status.orientation_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_POINTS;
-    status.position_source = dead_reckoned ? GPSStatus::SOURCE_NONE : GPSStatus::SOURCE_GPS;
-
-    status.status = mapGpsFixStatus(gpsd_status, sbasAugmented(data));
-
+  if (fix_status.has_fix) {
     fix.time = static_cast<double>(data.fix.time.tv_sec) +
       (static_cast<double>(data.fix.time.tv_nsec) / NANOSECONDS_IN_SECOND);
     fix.latitude = data.fix.latitude;
@@ -284,13 +349,11 @@ gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
 
     /* TODO: attitude */
   } else {
-    status.status = gps_msgs::msg::GPSStatus::STATUS_NO_FIX;
-
     /* Without a fix there is nothing to measure. Left at the message defaults
      * these would read 0, which looks like a real position (0N 0E), speed and
      * time; NaN is what GPSd and NavSatFix use for "unknown". The satellite
-     * lists above are still valid. pitch, roll and dip are never filled, fix
-     * or no fix, and the covariance stays zero-filled and UNKNOWN.
+     * lists are still valid. pitch, roll and dip are never filled, fix or no
+     * fix, and the covariance stays zero-filled and UNKNOWN.
      */
     const std::array<double *, 19> measurements = {
       &fix.time, &fix.latitude, &fix.longitude, &fix.altitude,
@@ -303,7 +366,131 @@ gps_msgs::msg::GPSFix GpsdParserBase::parseGpsFix(
     }
   }
 
-  fix.status = status;
+  gps_msgs::msg::GPSStatus & status = fix.status;
+  status.header.stamp = stamp;
+
+  // One entry per satellite: GPSStatus can't say which signal an entry is.
+  const Satellites grouped = groupSignals(data, clampedVisibleSatellites(data));
+  fillSatelliteCounts(data, grouped, status);
+
+  const std::size_t visible = grouped.satellites.size();
+  status.satellite_visible_prn.resize(visible);
+  status.satellite_visible_z.resize(visible);
+  status.satellite_visible_azimuth.resize(visible);
+  status.satellite_visible_snr.resize(visible);
+  status.satellite_used_prn.reserve(std::min<std::size_t>(status.satellites_used, visible));
+
+  for (std::size_t i = 0; i < visible; ++i) {
+    const auto & strongest = data.skyview[grouped.satellites[i].strongest];
+    status.satellite_visible_prn[i] = strongest.PRN;
+    status.satellite_visible_z[i] = toSatelliteInt(strongest.elevation);
+    status.satellite_visible_azimuth[i] = toSatelliteInt(strongest.azimuth);
+    status.satellite_visible_snr[i] = toSatelliteInt(strongest.ss);
+    if (grouped.satellites[i].used) {
+      status.satellite_used_prn.push_back(strongest.PRN);
+    }
+  }
+
+  status.status = fix_status.status;
+  status.motion_source = fix_status.motion_source;
+  status.orientation_source = fix_status.orientation_source;
+  status.position_source = fix_status.position_source;
+
+  return fix;
+}
+
+gps_msgs::msg::GNSSFix GpsdParserBase::parseGnssFix(
+  const gps_data_t & data,
+  const rclcpp::Time & stamp) const
+{
+  using gps_msgs::msg::GNSSFix;
+  using gps_msgs::msg::GNSSSignal;
+  constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+
+  // A new message, so none of legacy_fix_semantics' old behaviour.
+  const FixStatus fix_status = fixStatus(data, false);
+
+  GNSSFix fix;
+  fix.header.stamp = stamp;
+  fix.header.frame_id = context_.frame_id;
+
+  /* Without a fix there is nothing to measure, and every measurement is NaN,
+   * GNSSFix's "unknown". Orientation is always unknown: GPSd's attitude
+   * reports are not read yet.
+   */
+  const std::array<double *, 25> measurements = {
+    &fix.latitude, &fix.longitude, &fix.altitude,
+    &fix.course_over_ground, &fix.speed_over_ground, &fix.vertical_speed,
+    &fix.roll, &fix.pitch, &fix.yaw, &fix.time,
+    &fix.gdop, &fix.pdop, &fix.hdop, &fix.vdop, &fix.tdop,
+    &fix.err_spherical, &fix.err_horizontal, &fix.err_vertical,
+    &fix.err_course_over_ground, &fix.err_speed_over_ground, &fix.err_vertical_speed,
+    &fix.err_time, &fix.err_roll, &fix.err_pitch, &fix.err_yaw};
+  for (double * field : measurements) {
+    *field = kNaN;
+  }
+  fix.position_covariance_type = GNSSFix::COVARIANCE_TYPE_UNKNOWN;
+
+  if (fix_status.has_fix) {
+    fix.latitude = data.fix.latitude;
+    fix.longitude = data.fix.longitude;
+    fix.altitude = ellipsoidAltitude(data);
+    fix.course_over_ground = toRadians(data.fix.track);
+    fix.speed_over_ground = data.fix.speed;
+    fix.vertical_speed = data.fix.climb;
+    fix.time = static_cast<double>(data.fix.time.tv_sec) +
+      (static_cast<double>(data.fix.time.tv_nsec) / NANOSECONDS_IN_SECOND);
+
+    fix.gdop = data.dop.gdop;
+    fix.pdop = data.dop.pdop;
+    fix.hdop = data.dop.hdop;
+    fix.vdop = data.dop.vdop;
+    fix.tdop = data.dop.tdop;
+
+    fix.err_spherical = data.fix.sep;
+    fix.err_horizontal = data.fix.eph;
+    fix.err_vertical = data.fix.epv;
+    fix.err_course_over_ground = toRadians(data.fix.epd);
+    fix.err_speed_over_ground = data.fix.eps;
+    fix.err_vertical_speed = data.fix.epc;
+    fix.err_time = data.fix.ept;
+
+    if (hasValidVariance(data)) {
+      fix.position_covariance[0] = variance(data.fix.epx);
+      fix.position_covariance[4] = variance(data.fix.epy);
+      fix.position_covariance[8] = variance(data.fix.epv);
+      fix.position_covariance_type = GNSSFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
+    }
+  }
+
+  gps_msgs::msg::GNSSStatus & status = fix.status;
+  status.header = fix.header;
+  status.status = fix_status.status;
+  status.motion_source = fix_status.motion_source;
+  status.orientation_source = fix_status.orientation_source;
+  status.position_source = fix_status.position_source;
+
+  const int visible = clampedVisibleSatellites(data);
+  fillSatelliteCounts(data, groupSignals(data, visible), status);
+
+  // One entry per signal, as GPSd lists them.
+  status.satellite_signals.resize(static_cast<std::size_t>(visible));
+  for (int i = 0; i < visible; ++i) {
+    const auto & entry = data.skyview[i];
+    GNSSSignal & signal = status.satellite_signals[static_cast<std::size_t>(i)];
+    signal.prn = entry.PRN;
+    // gps.h: "ignore gnssid and sigid if svid is zero". Before GPSd 3.25
+    // gnssid is a plain char, which may be signed.
+    const int gnssid = static_cast<int>(entry.gnssid);
+    const bool identified = entry.svid != 0 && gnssid >= 0 && gnssid < GNSSID_CNT;
+    signal.gnss_id = identified ? static_cast<uint8_t>(gnssid) : GNSSSignal::GNSS_ID_UNKNOWN;
+    signal.signal_id =
+      identified ? static_cast<uint8_t>(entry.sigid) : GNSSSignal::SIGNAL_ID_UNKNOWN;
+    signal.elevation = toRadians(entry.elevation);
+    signal.azimuth = toRadians(entry.azimuth);
+    signal.cn0 = entry.ss;
+    signal.used = entry.used;
+  }
 
   return fix;
 }

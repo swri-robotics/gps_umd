@@ -149,7 +149,9 @@ def generate_test_description():
             package='gpsd_client',
             plugin='gpsd_client::GPSDClientComponent',
             name='gpsd_client',
-            parameters=[{'host': '127.0.0.1', 'port': gpsd.port, 'use_gps_time': False}])],
+            # extended_fix is off by default on Rolling, where GNSSFix replaces it.
+            parameters=[{'host': '127.0.0.1', 'port': gpsd.port, 'use_gps_time': False,
+                         'publish_extended_fix': True}])],
         output='screen')
     return (launch.LaunchDescription([container, launch_testing.actions.ReadyToTest()]),
             {'gpsd': gpsd})

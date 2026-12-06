@@ -142,6 +142,9 @@ struct Satellite
   int gnssid = GNSSID_GPS;
   /// GPSd ignores gnssid and sigid when svid is zero, so default it to the PRN.
   int svid = -1;
+  /// The signal, for a receiver that reports several per satellite. Negative
+  /// omits the key, as GPSd does for a receiver that reports only one.
+  int sigid = -1;
 };
 
 /// Dilution-of-precision values for a SKY report. NAN means "omit the key".

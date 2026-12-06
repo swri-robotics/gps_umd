@@ -22,7 +22,7 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-"""GPSFix and GPSStatus keep exactly their fields."""
+"""The fix and status messages keep exactly their fields."""
 
 # Recorded bags carry messages serialized with these fields, and a subscriber
 # built from a message with a field added or removed never receives them: the
@@ -30,6 +30,9 @@
 # change freely; they are not part of the serialized message or its hash.
 # Anything that needs a new field wants a new message instead.
 
+from gps_msgs.msg import GNSSFix
+from gps_msgs.msg import GNSSSignal
+from gps_msgs.msg import GNSSStatus
 from gps_msgs.msg import GPSFix
 from gps_msgs.msg import GPSStatus
 
@@ -90,3 +93,91 @@ def test_gps_status_keeps_its_fields():
 def test_gps_fix_keeps_its_fields():
     assert list(GPSFix.get_fields_and_field_types().items()) == \
         list(GPS_FIX_FIELDS.items())
+
+
+GNSS_SIGNAL_FIELDS = {
+    'prn': 'int32',
+    'gnss_id': 'uint8',
+    'signal_id': 'uint8',
+    'elevation': 'double',
+    'azimuth': 'double',
+    'cn0': 'double',
+    'used': 'boolean',
+}
+
+GNSS_STATUS_FIELDS = {
+    'header': 'std_msgs/Header',
+    'status': 'int16',
+    'motion_source': 'uint16',
+    'orientation_source': 'uint16',
+    'position_source': 'uint16',
+    'satellites_used': 'uint16',
+    'satellites_visible': 'uint16',
+    'satellite_signals': 'sequence<gps_msgs/GNSSSignal>',
+}
+
+GNSS_FIX_FIELDS = {
+    'header': 'std_msgs/Header',
+    'status': 'gps_msgs/GNSSStatus',
+    'latitude': 'double',
+    'longitude': 'double',
+    'altitude': 'double',
+    'course_over_ground': 'double',
+    'speed_over_ground': 'double',
+    'vertical_speed': 'double',
+    'roll': 'double',
+    'pitch': 'double',
+    'yaw': 'double',
+    'time': 'double',
+    'gdop': 'double',
+    'pdop': 'double',
+    'hdop': 'double',
+    'vdop': 'double',
+    'tdop': 'double',
+    'err_spherical': 'double',
+    'err_horizontal': 'double',
+    'err_vertical': 'double',
+    'err_course_over_ground': 'double',
+    'err_speed_over_ground': 'double',
+    'err_vertical_speed': 'double',
+    'err_time': 'double',
+    'err_roll': 'double',
+    'err_pitch': 'double',
+    'err_yaw': 'double',
+    'position_covariance': 'double[9]',
+    'position_covariance_type': 'uint8',
+}
+
+
+def test_gnss_signal_keeps_its_fields():
+    assert list(GNSSSignal.get_fields_and_field_types().items()) == \
+        list(GNSS_SIGNAL_FIELDS.items())
+
+
+def test_gnss_status_keeps_its_fields():
+    assert list(GNSSStatus.get_fields_and_field_types().items()) == \
+        list(GNSS_STATUS_FIELDS.items())
+
+
+def test_gnss_fix_keeps_its_fields():
+    assert list(GNSSFix.get_fields_and_field_types().items()) == \
+        list(GNSS_FIX_FIELDS.items())
+
+
+def constants(message, prefixes):
+    """Name the constants of a message starting with one of prefixes."""
+    # rosidl puts constants on the message's metaclass, as properties.
+    names = [name for name in vars(type(message)) if name.startswith(prefixes)]
+    assert names
+    return names
+
+
+def test_gnss_status_shares_gps_status_constants():
+    # A status can be copied from one message to the other unchanged.
+    for name in constants(GPSStatus, ('STATUS_', 'SOURCE_')):
+        assert getattr(GNSSStatus, name) == getattr(GPSStatus, name), name
+
+
+def test_gnss_fix_shares_gps_fix_constants():
+    for name in constants(GPSFix, ('COVARIANCE_TYPE_',)):
+        assert getattr(GNSSFix, name) == getattr(GPSFix, name), name

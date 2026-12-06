@@ -37,12 +37,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
-#include <cstddef>
+#include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <future>
 #include <limits>
 #include <memory>
@@ -54,6 +56,10 @@
 #include <utility>
 #include <vector>
 
+#include <builtin_interfaces/msg/time.hpp>
+#include <gps_msgs/msg/gnss_fix.hpp>
+#include <gps_msgs/msg/gnss_signal.hpp>
+#include <gps_msgs/msg/gnss_status.hpp>
 #include <gps_msgs/msg/gps_fix.hpp>
 #include <gps_msgs/msg/gps_status.hpp>
 #include <gps_msgs/msg/gpsd_json.hpp>
@@ -81,6 +87,9 @@ namespace
 
 using gps_msgs::msg::GPSDJson;
 using gps_msgs::msg::GPSFix;
+using gps_msgs::msg::GNSSFix;
+using gps_msgs::msg::GNSSSignal;
+using gps_msgs::msg::GNSSStatus;
 using gpsd_client::GpsdRawMsg;
 using gpsd_client::test::FakeGpsd;
 using lifecycle_msgs::msg::Transition;
@@ -237,6 +246,8 @@ protected:
     listener_spinner_.reset();
     fix_.reset();
     extended_fix_.reset();
+    gnss_fix_.reset();
+    gnss_status_.reset();
     raw_.reset();
     json_.reset();
     listener_.reset();
@@ -244,7 +255,10 @@ protected:
   }
 
   /// Construct the node and start everything spinning.
-  void create(std::vector<rclcpp::Parameter> parameters = {})
+  /// Construct the node and start everything spinning. Both fix message
+  /// families are published unless the test says otherwise, or asks for the
+  /// distro's defaults.
+  void create(std::vector<rclcpp::Parameter> parameters = {}, bool distro_defaults = false)
   {
     static int count = 0;
     ns_ = "/node_test_" + std::to_string(count++);
@@ -260,6 +274,23 @@ protected:
     if (!has("port")) {
       parameters.emplace_back("port", fake_.port());
     }
+    if (!distro_defaults && !has("publish_extended_fix")) {
+      parameters.emplace_back("publish_extended_fix", true);
+    }
+    if (!distro_defaults && !has("publish_gnss")) {
+      parameters.emplace_back("publish_gnss", true);
+    }
+    auto value_of = [&parameters](const std::string & name, bool fallback) {
+        for (const rclcpp::Parameter & p : parameters) {
+          if (p.get_name() == name) {
+            return p.as_bool();
+          }
+        }
+        return fallback;
+      };
+    extended_fix_expected_ =
+      value_of("publish_extended_fix", gpsd_client::kPublishExtendedFixByDefault);
+    gnss_expected_ = value_of("publish_gnss", gpsd_client::kPublishGnssByDefault);
     rclcpp::NodeOptions options;
     options.arguments({"--ros-args", "-r", "__ns:=" + ns_});
     options.parameter_overrides(parameters);
@@ -268,6 +299,8 @@ protected:
     listener_ = std::make_shared<rclcpp::Node>("listener", ns_);
     fix_ = std::make_unique<Collector<NavSatFix>>(*listener_, "fix");
     extended_fix_ = std::make_unique<Collector<GPSFix>>(*listener_, "extended_fix");
+    gnss_fix_ = std::make_unique<Collector<GNSSFix>>(*listener_, "gnss_fix");
+    gnss_status_ = std::make_unique<Collector<GNSSStatus>>(*listener_, "gnss_status");
     raw_ = std::make_unique<Collector<GpsdRawMsg>>(*listener_, "gpsd_raw");
     json_ = std::make_unique<Collector<GPSDJson>>(*listener_, "gpsd_json");
 
@@ -280,7 +313,9 @@ protected:
   {
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while (std::chrono::steady_clock::now() < deadline) {
-      if (fix_->connected() && extended_fix_->connected() &&
+      if (fix_->connected() &&
+        (!extended_fix_expected_ || extended_fix_->connected()) &&
+        (!gnss_expected_ || (gnss_fix_->connected() && gnss_status_->connected())) &&
         (!raw || raw_->connected()) && (!json || json_->connected()))
       {
         return;
@@ -298,7 +333,9 @@ protected:
   {
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while (std::chrono::steady_clock::now() < deadline) {
-      if (!fix_->connected() && !extended_fix_->connected()) {
+      if (!fix_->connected() && !extended_fix_->connected() && !gnss_fix_->connected() &&
+        !gnss_status_->connected())
+      {
         return;
       }
       std::this_thread::sleep_for(10ms);
@@ -317,6 +354,11 @@ protected:
   rclcpp::Node::SharedPtr listener_;
   std::unique_ptr<Collector<NavSatFix>> fix_;
   std::unique_ptr<Collector<GPSFix>> extended_fix_;
+  std::unique_ptr<Collector<GNSSFix>> gnss_fix_;
+  std::unique_ptr<Collector<GNSSStatus>> gnss_status_;
+  /// Whether the node publishes extended_fix, and gnss_fix and gnss_status.
+  bool extended_fix_expected_{true};
+  bool gnss_expected_{true};
   std::unique_ptr<Collector<GpsdRawMsg>> raw_;
   std::unique_ptr<Collector<GPSDJson>> json_;
   std::unique_ptr<Spinner> node_spinner_;
@@ -415,11 +457,15 @@ TEST_F(ClientNode, NamesEveryTopicsFrameWithFrameId)
 
   auto fix = fix_->next();
   auto extended = extended_fix_->next();
+  auto gnss_fix = gnss_fix_->next();
+  auto gnss_status = gnss_status_->next();
   auto raw = raw_->next();
   auto json = json_->next();
-  ASSERT_TRUE(fix && extended && raw && json);
+  ASSERT_TRUE(fix && extended && gnss_fix && gnss_status && raw && json);
   EXPECT_EQ("antenna", fix->header.frame_id);
   EXPECT_EQ("antenna", extended->header.frame_id);
+  EXPECT_EQ("antenna", gnss_fix->header.frame_id);
+  EXPECT_EQ("antenna", gnss_status->header.frame_id);
   EXPECT_EQ("antenna", raw->header.frame_id);
   EXPECT_EQ("antenna", json->header.frame_id);
 }
@@ -593,6 +639,207 @@ TEST_F(ClientNode, AdvertisesTheRawAndJsonTopicsOnlyWhenAsked)
   EXPECT_EQ(0u, publishers("gpsd_json"));
   EXPECT_EQ(1u, publishers("fix"));
   EXPECT_EQ(1u, publishers("extended_fix"));
+  EXPECT_EQ(1u, publishers("gnss_fix"));
+  EXPECT_EQ(1u, publishers("gnss_status"));
+}
+
+TEST_F(ClientNode, PublishesTheDistrosFixMessagesByDefault)
+{
+  // GNSS on Rolling, extended_fix on every released distro.
+  create({}, true);
+  ASSERT_TRUE(fake_.acceptClient());
+  waitForDiscovery();
+  const size_t gnss = gpsd_client::kPublishGnssByDefault ? 1u : 0u;
+  EXPECT_EQ(1u - gnss, publishers("extended_fix"));
+  EXPECT_EQ(gnss, publishers("gnss_fix"));
+  EXPECT_EQ(gnss, publishers("gnss_status"));
+  EXPECT_EQ(1u, publishers("fix"));
+#ifdef GPSD_CLIENT_TEST_ROLLING
+  EXPECT_TRUE(gpsd_client::kPublishGnssByDefault);
+#else
+  EXPECT_FALSE(gpsd_client::kPublishGnssByDefault);
+#endif
+}
+
+TEST_F(ClientNode, ExtendedFixCanBeTurnedOff)
+{
+  start({rclcpp::Parameter("publish_extended_fix", false)});
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  ASSERT_TRUE(gnss_fix_->next().has_value());
+  EXPECT_EQ(0u, publishers("extended_fix"));
+  EXPECT_EQ(1u, publishers("gnss_status"));
+}
+
+TEST_F(ClientNode, GnssCanBeTurnedOff)
+{
+  start({rclcpp::Parameter("publish_gnss", false)});
+  waitForDiscovery();
+  ASSERT_TRUE(fake_.send(gpsd_client::test::tpvJson(threeDFix())));
+  ASSERT_TRUE(extended_fix_->next().has_value());
+  EXPECT_EQ(0u, publishers("gnss_fix"));
+  EXPECT_EQ(0u, publishers("gnss_status"));
+}
+
+namespace
+{
+/// Collects every message logged while it exists, for checking warnings.
+class LogCapture
+{
+public:
+  LogCapture()
+  {
+    std::lock_guard<std::mutex> lock(mutex());
+    previous() = rcutils_logging_get_output_handler();
+    messages().clear();
+    rcutils_logging_set_output_handler(&LogCapture::handler);
+  }
+
+  ~LogCapture()
+  {
+    std::lock_guard<std::mutex> lock(mutex());
+    rcutils_logging_set_output_handler(previous());
+  }
+
+  LogCapture(const LogCapture &) = delete;
+  LogCapture & operator=(const LogCapture &) = delete;
+
+  bool contains(const std::string & text) const
+  {
+    std::lock_guard<std::mutex> lock(mutex());
+    return std::any_of(
+      messages().begin(), messages().end(),
+      [&text](const std::string & message) {return message.find(text) != std::string::npos;});
+  }
+
+private:
+  static void handler(
+    const rcutils_log_location_t * location, int severity, const char * name,
+    rcutils_time_point_value_t timestamp, const char * format, va_list * args)
+  {
+    va_list copy;
+    va_copy(copy, *args);
+    std::array<char, 2048> buffer{};
+    std::vsnprintf(buffer.data(), buffer.size(), format, copy);
+    va_end(copy);
+    std::lock_guard<std::mutex> lock(mutex());
+    messages().emplace_back(buffer.data());
+    if (previous() != nullptr) {
+      previous()(location, severity, name, timestamp, format, args);
+    }
+  }
+
+  static std::mutex & mutex()
+  {
+    static std::mutex instance;
+    return instance;
+  }
+
+  static std::vector<std::string> & messages()
+  {
+    static std::vector<std::string> instance;
+    return instance;
+  }
+
+  static rcutils_logging_output_handler_t & previous()
+  {
+    static rcutils_logging_output_handler_t instance = nullptr;
+    return instance;
+  }
+};
+}  // namespace
+
+constexpr const char * kDeprecationWarning = "will be deprecated in a future release";
+
+TEST_F(ClientNode, WarnsThatExtendedFixWillBeDeprecated)
+{
+  LogCapture log;
+  start({rclcpp::Parameter("publish_extended_fix", true)});
+  EXPECT_TRUE(log.contains(kDeprecationWarning));
+}
+
+TEST_F(ClientNode, DoesNotWarnWithoutExtendedFix)
+{
+  LogCapture log;
+  start({rclcpp::Parameter("publish_extended_fix", false)});
+  EXPECT_FALSE(log.contains(kDeprecationWarning));
+}
+
+TEST_F(ClientNode, MergesSignalsOnExtendedFixAndKeepsThemOnGnssFix)
+{
+  // A dual-band receiver's SKY: PRN 9 on L1 C/A and L2 CL, PRN 12 on L1 only.
+  start();
+  waitForDiscovery();
+
+  std::vector<gpsd_client::test::Satellite> signals = {
+    {9, 50.0, 322.0, 25.0, true},
+    {12, 30.0, 100.0, 33.0, true},
+    {9, 50.0, 322.0, 20.0, false},
+  };
+  signals[0].sigid = 0;
+  signals[2].sigid = 3;
+  gpsd_client::test::Tpv tpv = threeDFix(30.5);
+  tpv.track = 90.0;
+  ASSERT_TRUE(
+    fake_.send(
+      gpsd_client::test::skyJson(signals) + "\r\n" + gpsd_client::test::tpvJson(tpv) + "\r\n"));
+
+  std::optional<GPSFix> extended;
+  while ((extended = extended_fix_->next())) {
+    if (extended->latitude == 30.5) {
+      break;
+    }
+  }
+  ASSERT_TRUE(extended.has_value()) << "no extended_fix for the report";
+  EXPECT_EQ(2u, extended->status.satellites_visible);
+  EXPECT_EQ((std::vector<int32_t>{9, 12}), extended->status.satellite_visible_prn);
+  EXPECT_EQ((std::vector<int32_t>{25, 33}), extended->status.satellite_visible_snr);
+  EXPECT_EQ(2u, extended->status.satellites_used);
+  EXPECT_EQ((std::vector<int32_t>{9, 12}), extended->status.satellite_used_prn);
+  EXPECT_DOUBLE_EQ(90.0, extended->track);
+
+  // gnss_fix is published in the same cycle, with the same stamp and fix,
+  // and gnss_status with its status.
+  std::optional<GNSSFix> gnss_fix;
+  while ((gnss_fix = gnss_fix_->next())) {
+    if (gnss_fix->header.stamp == extended->header.stamp) {
+      break;
+    }
+  }
+  ASSERT_TRUE(gnss_fix.has_value()) << "no gnss_fix published with the extended_fix";
+  EXPECT_DOUBLE_EQ(30.5, gnss_fix->latitude);
+  EXPECT_DOUBLE_EQ(extended->longitude, gnss_fix->longitude);
+  EXPECT_DOUBLE_EQ(extended->time, gnss_fix->time);
+  EXPECT_DOUBLE_EQ(M_PI / 2.0, gnss_fix->course_over_ground);
+
+  const GNSSStatus & status = gnss_fix->status;
+  EXPECT_EQ(extended->status.status, status.status);
+  EXPECT_EQ(2u, status.satellites_visible);
+  EXPECT_EQ(2u, status.satellites_used);
+  ASSERT_EQ(3u, status.satellite_signals.size());
+  const std::vector<int32_t> prns = {9, 12, 9};
+  const std::vector<uint8_t> signal_ids = {0, 0, 3};
+  const std::vector<double> cn0s = {25, 33, 20};
+  const std::vector<bool> used = {true, true, false};
+  for (size_t i = 0; i < status.satellite_signals.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(prns[i], status.satellite_signals[i].prn);
+    EXPECT_EQ(GNSSSignal::GNSS_ID_GPS, status.satellite_signals[i].gnss_id);
+    EXPECT_EQ(signal_ids[i], status.satellite_signals[i].signal_id);
+    EXPECT_DOUBLE_EQ(cn0s[i], status.satellite_signals[i].cn0);
+    EXPECT_EQ(used[i], status.satellite_signals[i].used);
+  }
+  EXPECT_DOUBLE_EQ(50.0 * M_PI / 180.0, status.satellite_signals[0].elevation);
+  EXPECT_DOUBLE_EQ(322.0 * M_PI / 180.0, status.satellite_signals[0].azimuth);
+
+  std::optional<GNSSStatus> gnss_status;
+  while ((gnss_status = gnss_status_->next())) {
+    if (gnss_status->header.stamp == extended->header.stamp) {
+      break;
+    }
+  }
+  ASSERT_TRUE(gnss_status.has_value()) << "no gnss_status published with the gnss_fix";
+  EXPECT_EQ(status, *gnss_status);
 }
 
 TEST_F(ClientNode, RawTopicCarriesTheReport)

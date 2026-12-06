@@ -1,0 +1,20 @@
+<library path="rqt_gnss_skyview">
+  <class name="rqt_gnss_skyview/GnssSkyview"
+         type="rqt_gnss_skyview::GnssSkyviewPlugin"
+         base_class_type="rqt_gui_cpp::Plugin">
+    <description>
+      A C++ GUI plugin for visualizing GNSS satellite skyview, SNR, and fix status
+      from gps_msgs/GPSFix and gps_msgs/GPSStatus topics.
+    </description>
+    <qtgui>
+      <group>
+        <label>Visualization</label>
+        <icon type="theme">folder</icon>
+        <statustip>Plugins related to visualization.</statustip>
+      </group>
+      <label>GNSS Skyview</label>
+      <icon type="theme">network-wireless</icon>
+      <statustip>Visualize GNSS satellites in a polar skyplot with SNR and status details.</statustip>
+    </qtgui>
+  </class>
+</library>

@@ -55,7 +55,9 @@ Published Topics
 Topic | Type | Description
 :---- | :--- | :----------
 `fix` | `sensor_msgs/NavSatFix` | The current fix, with its position covariance.
-`extended_fix` | `gps_msgs/GPSFix` | The current fix, with what `NavSatFix` cannot carry: track, speed and climb, the dilutions of precision, GPSd's uncertainty estimates, the receiver's time, and the satellites used and visible.
+`gnss_fix` | `gps_msgs/GNSSFix` | With `publish_gnss`, the default on ROS 2 Rolling. The current fix, with what `NavSatFix` cannot carry: course and speed over ground, vertical speed, the dilutions of precision, GPSd's uncertainty estimates, the receiver's time, and the fix's `GNSSStatus`. In REP 103 units: radians for angles, except latitude and longitude in degrees, as in `NavSatFix`. Unknown values are `NaN`.
+`gnss_status` | `gps_msgs/GNSSStatus` | With `publish_gnss`. The status in `gnss_fix`, on its own: the kind of fix, its sources, the satellites used and visible, and every signal GPSd reports, one entry each, saying which constellation and signal it is, so a multi-band receiver's L1 and L2 (say) are told apart.
+`extended_fix` | `gps_msgs/GPSFix` | With `publish_extended_fix`, the default on every distro but Rolling. Will be deprecated in a future release in favor of `gnss_fix` and `gnss_status`, and warns when published. The current fix, with what `NavSatFix` cannot carry: track, speed and climb, the dilutions of precision, GPSd's uncertainty estimates, the receiver's time, and the satellites used and visible. A multi-band receiver's signals are merged into one entry per satellite, with the strongest signal's SNR.
 `gpsd_raw` | `gps_msgs/GPSDRaw<MAJOR>v<MINOR>` | Only with `publish_gpsd_raw`. A near-verbatim mirror of GPSd's `gps_data_t`, in the message for the libgps API the package was built against.
 `gpsd_json` | `gps_msgs/GPSDJson` | Only with `publish_gpsd_json`. Every report GPSd sends, as the raw JSON line.
 
@@ -76,10 +78,16 @@ Parameter | Type | Default | Description
 `override_augmentation_source` | bool | `false` | When GPSd reports a DGPS fix, always report it as an SBAS fix, whether or not a satellite with an SBAS ID was used in the solution. Useful for receivers that apply SBAS corrections without listing the SBAS satellite in their skyview. Affects both `NavSatFix` and `GPSFix` status.
 `uncertainty_to_sigma` | double | `1.96` | What GPSd's position uncertainties (`epx`/`epy`/`epv`, in meters) are divided by to give a standard deviation, which is squared into the variance published in the position covariance of `fix` and `extended_fix`. GPSd doesn't say how confident its uncertainties are: its own estimates are meant as 95% figures, which the default of 1.96 follows, but some drivers pass through the receiver's own figure unscaled. Use `1.0` for a receiver that reports standard deviations, or for a conservative covariance. Values that are not finite and positive fall back to `1.96` with a warning.
 `legacy_fix_semantics` | bool | `false` | Publish as releases before `v4.0.0` did: `fix`'s position covariance holds GPSd's uncertainties in meters, not variances, and `extended_fix` reports GPSd's dead-reckoned, simulated and time-only fixes as `STATUS_FIX` with a GPS source, rather than as `STATUS_DR_FIX`, `STATUS_SIM_FIX` and `STATUS_TIME_FIX`. `extended_fix`'s covariance is unaffected. Logs a warning, and will be removed in a future release.
+`publish_gnss` | bool | `true` on Rolling, else `false` | Publish `gps_msgs/GNSSFix` on `gnss_fix` and `gps_msgs/GNSSStatus` on `gnss_status`. They replace `extended_fix`: multi-band receivers, such as the u-blox F9P, report each signal they track separately, and `GPSStatus` can't say which signal an entry is, so `extended_fix` merges them, while `gnss_status` keeps them. The default is set when the package is built, from `ROS_DISTRO`, so a released distro never changes what it publishes.
+`publish_extended_fix` | bool | `false` on Rolling, else `true` | Publish `gps_msgs/GPSFix` on `extended_fix`, which will be deprecated in a future release in favor of `gnss_fix` and `gnss_status`. Logs a warning saying so when set. Both this and `publish_gnss` can be set at once, to move subscribers over one at a time.
 `publish_gpsd_raw` | bool | `false` | Also publish a near-verbatim mirror of GPSd's `gps_data_t` on `gpsd_raw`, in a message named after the libgps API this package was built against. Off by default: the message is much larger than `GPSFix`, and neither the publisher nor its parser is created unless this is set.
 `publish_gpsd_json` | bool | `false` | Publish every report GPSd sends on `gpsd_json`, as the raw JSON line. This contains much more than the information published on `gpsd_raw`, such as RTCM and SUBFRAME data. Only AIS information from GPSd is intentionally omitted.
 
-These node defaults can be overridden by setting a parameter. The file `config/gpsd_client.yaml` contains these parameters as well, and the launch file `gpsd_client-launch.py` loads it.
+These node defaults can be overridden by setting a parameter. The file `config/gpsd_client.yaml` contains these parameters as well, with the defaults for the distro the package was built for, and the launch file `gpsd_client-launch.py` loads it. The launch file also takes `publish_gnss` and `publish_extended_fix` as arguments:
+
+```bash
+ros2 launch gpsd_client gpsd_client-launch.py publish_gnss:=true
+```
 
 Raw GPSd Details
 ----------------

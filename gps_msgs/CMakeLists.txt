@@ -12,6 +12,9 @@ find_package(std_msgs REQUIRED)
 
 # The hand-written messages, listed by name.
 set(MSG_FILES
+  msg/GNSSFix.msg
+  msg/GNSSSignal.msg
+  msg/GNSSStatus.msg
   msg/GPSFix.msg
   msg/GPSStatus.msg
 )
@@ -97,7 +100,7 @@ if(BUILD_TESTING)
     endforeach()
   endif()
 
-  # Recorded bags depend on GPSFix and GPSStatus keeping their fields.
+  # Recorded bags depend on the fix and status messages keeping their fields.
   ament_add_pytest_test(test_message_fields test/test_message_fields.py)
 endif()
 

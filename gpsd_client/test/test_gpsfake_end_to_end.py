@@ -306,6 +306,8 @@ class Session:
             '-p', 'host:=127.0.0.1',
             '-p', f'port:={self.port}',
             '-p', 'publish_gpsd_raw:=true',
+            # Off by default on Rolling, where GNSSFix replaces it.
+            '-p', 'publish_extended_fix:=true',
             '-p', f"publish_gpsd_json:={'true' if self.json_topic else 'false'}",
             '-p', f'publish_rate:={self.PUBLISH_RATE}',
             '-p', 'frame_id:=gps',

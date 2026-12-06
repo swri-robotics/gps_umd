@@ -31,6 +31,7 @@
 #include <cmath>
 #include <cstdint>
 #include <ctime>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -40,6 +41,9 @@
 
 #include <gps_msgs/msg/gps_fix.hpp>
 #include <gps_msgs/msg/gps_status.hpp>
+#include <gps_msgs/msg/gnss_fix.hpp>
+#include <gps_msgs/msg/gnss_signal.hpp>
+#include <gps_msgs/msg/gnss_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
 #include <sensor_msgs/msg/nav_sat_status.hpp>
@@ -141,6 +145,46 @@ gps_data_t makeThreeDFix()
     data.skyview[i].used = i < 2;
   }
 
+  return data;
+}
+
+/// One skyview[] entry: a signal from a satellite.
+struct Signal
+{
+  int prn;
+  int sigid;
+  double ss;
+  bool used;
+};
+
+/* A dual-band u-blox F9P's sky, as GPSd reports it: each of four GPS
+ * satellites twice, for L1 C/A (sigid 0) and L2 CL (sigid 3), and a fifth
+ * tracked on L1 only. satellites_used is what libgps counts: used entries,
+ * which is signals, not satellites.
+ */
+gps_data_t makeDualBandFix()
+{
+  gps_data_t data = makeThreeDFix();
+  const std::vector<Signal> signals = {
+    {4, 0, 19.0, false}, {9, 0, 25.0, true}, {26, 0, 26.0, true}, {27, 0, 27.0, true},
+    {4, 3, 22.0, false}, {9, 3, 20.0, true}, {26, 3, 20.0, true}, {27, 3, 15.0, true},
+    {12, 0, 33.0, true},
+  };
+  data.satellites_visible = static_cast<int>(signals.size());
+  data.satellites_used = 7;
+  for (size_t i = 0; i < signals.size(); ++i) {
+    auto & entry = data.skyview[i];
+    entry = {};
+    entry.PRN = static_cast<decltype(entry.PRN)>(signals[i].prn);
+    entry.svid = static_cast<decltype(entry.svid)>(signals[i].prn);
+    entry.gnssid = GNSSID_GPS;
+    entry.sigid = static_cast<decltype(entry.sigid)>(signals[i].sigid);
+    // The same position for every signal of a satellite, as GPSd reports it.
+    entry.elevation = signals[i].prn;
+    entry.azimuth = 10.0 * signals[i].prn;
+    entry.ss = signals[i].ss;
+    entry.used = signals[i].used;
+  }
   return data;
 }
 
@@ -698,6 +742,264 @@ TEST(GpsdParser, HandlesNonFiniteSkyviewAnglesAndSnr)
   EXPECT_EQ(fix.status.satellite_visible_z[0], 0);
   EXPECT_EQ(fix.status.satellite_visible_azimuth[0], 0);
   EXPECT_EQ(fix.status.satellite_visible_snr[0], 0);
+}
+
+TEST(GpsdParser, GpsFixMergesASatellitesSignals)
+{
+  auto parser = makeParser();
+  const gps_msgs::msg::GPSFix fix = parser->parseGpsFix(makeDualBandFix(), rclcpp::Time(42, 0));
+  const auto & status = fix.status;
+
+  // One entry per satellite, in the order GPSd first lists them, each with
+  // its strongest signal's SNR.
+  EXPECT_EQ(5u, status.satellites_visible);
+  EXPECT_EQ((std::vector<int32_t>{4, 9, 26, 27, 12}), status.satellite_visible_prn);
+  EXPECT_EQ((std::vector<int32_t>{22, 25, 26, 27, 33}), status.satellite_visible_snr);
+  EXPECT_EQ((std::vector<int32_t>{4, 9, 26, 27, 12}), status.satellite_visible_z);
+  EXPECT_EQ((std::vector<int32_t>{40, 90, 260, 270, 120}), status.satellite_visible_azimuth);
+
+  // Used if any signal is, and counted once.
+  EXPECT_EQ(4u, status.satellites_used);
+  EXPECT_EQ((std::vector<int32_t>{9, 26, 27, 12}), status.satellite_used_prn);
+}
+
+TEST(GpsdParser, GpsFixPrefersAnySnrToAnUnknownOne)
+{
+  auto parser = makeParser();
+  gps_data_t data = makeDualBandFix();
+  data.skyview[1].ss = std::nan("");  // PRN 9's L1, its stronger signal
+
+  const gps_msgs::msg::GPSFix fix = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  ASSERT_EQ(5u, fix.status.satellite_visible_snr.size());
+  EXPECT_EQ(20, fix.status.satellite_visible_snr[1]);
+}
+
+TEST(GpsdParser, GpsFixNeverMergesEntriesWithoutAPrn)
+{
+  // Nothing says two entries without a PRN are the same satellite.
+  auto parser = makeParser();
+  gps_data_t data = makeThreeDFix();
+  data.skyview[0].PRN = 0;
+  data.skyview[1].PRN = 0;
+
+  const gps_msgs::msg::GPSFix fix = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  EXPECT_EQ(3u, fix.status.satellites_visible);
+  EXPECT_EQ((std::vector<int32_t>{0, 0, 12}), fix.status.satellite_visible_prn);
+  EXPECT_EQ(2u, fix.status.satellites_used);
+}
+
+TEST(GpsdParser, GnssFixKeepsEverySignal)
+{
+  using gps_msgs::msg::GNSSSignal;
+  auto parser = makeParser();
+  gps_data_t data = makeDualBandFix();
+  data.skyview[4].used = true;  // PRN 4's L2: used, though its L1 is not
+  data.satellites_used = 8;     // libgps counts used signals
+  const gps_msgs::msg::GNSSFix fix = parser->parseGnssFix(data, rclcpp::Time(42, 7));
+  const gps_msgs::msg::GNSSStatus & status = fix.status;
+
+  // The status carries the fix's header, so it can be published on its own.
+  EXPECT_EQ(42, fix.header.stamp.sec);
+  EXPECT_EQ(7u, fix.header.stamp.nanosec);
+  EXPECT_EQ("gps", fix.header.frame_id);
+  EXPECT_EQ(fix.header, status.header);
+
+  // Each signal as GPSd lists it, saying which signal it is, in radians...
+  const std::vector<int> prns = {4, 9, 26, 27, 4, 9, 26, 27, 12};
+  const std::vector<int> sigids = {0, 0, 0, 0, 3, 3, 3, 3, 0};
+  const std::vector<double> cn0s = {19, 25, 26, 27, 22, 20, 20, 15, 33};
+  const std::vector<bool> used = {false, true, true, true, true, true, true, true, true};
+  ASSERT_EQ(prns.size(), status.satellite_signals.size());
+  for (size_t i = 0; i < prns.size(); ++i) {
+    SCOPED_TRACE(i);
+    const GNSSSignal & signal = status.satellite_signals[i];
+    EXPECT_EQ(prns[i], signal.prn);
+    EXPECT_EQ(GNSSSignal::GNSS_ID_GPS, signal.gnss_id);
+    EXPECT_EQ(sigids[i], signal.signal_id);
+    EXPECT_DOUBLE_EQ(prns[i] * M_PI / 180.0, signal.elevation);
+    EXPECT_DOUBLE_EQ(10.0 * prns[i] * M_PI / 180.0, signal.azimuth);
+    EXPECT_DOUBLE_EQ(cn0s[i], signal.cn0);
+    EXPECT_EQ(used[i], signal.used);
+  }
+
+  // ...while the counts are of satellites, as in GPSStatus.
+  EXPECT_EQ(5u, status.satellites_visible);
+  EXPECT_EQ(5u, status.satellites_used);
+}
+
+TEST(GpsdParser, GnssFixMarksAnUnidentifiedSignalUnknown)
+{
+  using gps_msgs::msg::GNSSSignal;
+  auto parser = makeParser();
+  gps_data_t data = makeDualBandFix();
+  // gps.h: "ignore gnssid and sigid if svid is zero".
+  data.skyview[0].svid = 0;
+  data.skyview[0].gnssid = GNSSID_GAL;
+  data.skyview[0].sigid = 3;
+  // And a constellation gps.h has no name for.
+  data.skyview[1].gnssid = static_cast<decltype(data.skyview[1].gnssid)>(GNSSID_CNT);
+  // GPSd's NaN for an unknown position and SNR stays NaN.
+  data.skyview[2].elevation = std::nan("");
+  data.skyview[2].azimuth = std::nan("");
+  data.skyview[2].ss = std::nan("");
+
+  const auto signals = parser->parseGnssFix(data, rclcpp::Time(42, 0)).status.satellite_signals;
+  ASSERT_EQ(9u, signals.size());
+  EXPECT_EQ(GNSSSignal::GNSS_ID_UNKNOWN, signals[0].gnss_id);
+  EXPECT_EQ(GNSSSignal::SIGNAL_ID_UNKNOWN, signals[0].signal_id);
+  EXPECT_EQ(GNSSSignal::GNSS_ID_UNKNOWN, signals[1].gnss_id);
+  EXPECT_EQ(GNSSSignal::SIGNAL_ID_UNKNOWN, signals[1].signal_id);
+  EXPECT_EQ(GNSSSignal::GNSS_ID_GPS, signals[2].gnss_id);
+  EXPECT_TRUE(std::isnan(signals[2].elevation));
+  EXPECT_TRUE(std::isnan(signals[2].azimuth));
+  EXPECT_TRUE(std::isnan(signals[2].cn0));
+}
+
+TEST(GpsdParser, GnssFixReportsTheSameStatusAsGpsFix)
+{
+  auto expect_same = [](const gps_msgs::msg::GPSFix & fix, const gps_msgs::msg::GNSSStatus & gnss) {
+      EXPECT_EQ(fix.status.status, gnss.status);
+      EXPECT_EQ(fix.status.motion_source, gnss.motion_source);
+      EXPECT_EQ(fix.status.orientation_source, gnss.orientation_source);
+      EXPECT_EQ(fix.status.position_source, gnss.position_source);
+      EXPECT_EQ(fix.status.satellites_used, gnss.satellites_used);
+      EXPECT_EQ(fix.status.satellites_visible, gnss.satellites_visible);
+    };
+  const rclcpp::Time stamp(42, 0);
+
+  {
+    SCOPED_TRACE("3D fix");
+    auto parser = makeParser();
+    const gps_data_t data = makeDualBandFix();
+    const auto fix = parser->parseGpsFix(data, stamp);
+    EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_FIX, fix.status.status);
+    expect_same(fix, parser->parseGnssFix(data, stamp).status);
+  }
+  {
+    SCOPED_TRACE("DGPS with an SBAS satellite used");
+    auto parser = makeParser();
+    gps_data_t data = makeDualBandFix();
+    setFixStatus(data, kStatusDgps);
+    data.skyview[8].gnssid = GNSSID_SBAS;
+    const auto fix = parser->parseGpsFix(data, stamp);
+    EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_SBAS_FIX, fix.status.status);
+    expect_same(fix, parser->parseGnssFix(data, stamp).status);
+  }
+  {
+    SCOPED_TRACE("no fix");
+    auto parser = makeParser();
+    gps_data_t data = makeDualBandFix();
+    data.fix.mode = MODE_NO_FIX;
+    const auto fix = parser->parseGpsFix(data, stamp);
+    EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_NO_FIX, fix.status.status);
+    expect_same(fix, parser->parseGnssFix(data, stamp).status);
+  }
+  {
+    SCOPED_TRACE("check_fix_by_variance with no uncertainties");
+    auto context = makeContext();
+    context.check_fix_by_variance = true;
+    auto parser = makeParser(context);
+    gps_data_t data = makeDualBandFix();
+    data.fix.epx = std::nan("");
+    const auto fix = parser->parseGpsFix(data, stamp);
+    EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_NO_FIX, fix.status.status);
+    expect_same(fix, parser->parseGnssFix(data, stamp).status);
+  }
+}
+
+TEST(GpsdParser, GnssFixMeasuresInRep103Units)
+{
+  auto parser = makeParser();
+  const gps_data_t data = makeDualBandFix();
+  const gps_msgs::msg::GPSFix gps = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  const gps_msgs::msg::GNSSFix gnss = parser->parseGnssFix(data, rclcpp::Time(42, 0));
+
+  // Latitude and longitude stay in degrees, as in NavSatFix.
+  EXPECT_DOUBLE_EQ(29.44, gnss.latitude);
+  EXPECT_DOUBLE_EQ(-98.61, gnss.longitude);
+  EXPECT_DOUBLE_EQ(250.0, gnss.altitude);
+  // GPSd's track of 90 degrees.
+  EXPECT_DOUBLE_EQ(M_PI / 2.0, gnss.course_over_ground);
+  EXPECT_DOUBLE_EQ(2.5, gnss.speed_over_ground);
+  EXPECT_DOUBLE_EQ(0.25, gnss.vertical_speed);
+  EXPECT_DOUBLE_EQ(1700000000.5, gnss.time);
+  EXPECT_DOUBLE_EQ(1.5, gnss.gdop);
+  EXPECT_DOUBLE_EQ(1.1, gnss.pdop);
+  EXPECT_DOUBLE_EQ(1.2, gnss.hdop);
+  EXPECT_DOUBLE_EQ(1.3, gnss.vdop);
+  EXPECT_DOUBLE_EQ(1.4, gnss.tdop);
+
+  EXPECT_DOUBLE_EQ(5.5, gnss.err_spherical);
+  EXPECT_DOUBLE_EQ(4.5, gnss.err_horizontal);
+  EXPECT_DOUBLE_EQ(3.5, gnss.err_vertical);
+  EXPECT_DOUBLE_EQ(0.5 * M_PI / 180.0, gnss.err_course_over_ground);
+  EXPECT_DOUBLE_EQ(0.75, gnss.err_speed_over_ground);
+  EXPECT_DOUBLE_EQ(1.25, gnss.err_vertical_speed);
+  EXPECT_DOUBLE_EQ(0.005, gnss.err_time);
+
+  // The same covariance as GPSFix.
+  EXPECT_EQ(gps.position_covariance, gnss.position_covariance);
+  EXPECT_EQ(gps_msgs::msg::GNSSFix::COVARIANCE_TYPE_DIAGONAL_KNOWN, gnss.position_covariance_type);
+
+  // GPSd's attitude is not read, so orientation is unknown, not zero.
+  for (double value : {gnss.roll, gnss.pitch, gnss.yaw, gnss.err_roll, gnss.err_pitch,
+      gnss.err_yaw})
+  {
+    EXPECT_TRUE(std::isnan(value));
+  }
+}
+
+TEST(GpsdParser, GnssFixWithoutAFixMeasuresNothing)
+{
+  auto parser = makeParser();
+  gps_data_t data = makeDualBandFix();
+  data.fix.mode = MODE_NO_FIX;
+  const gps_msgs::msg::GNSSFix gnss = parser->parseGnssFix(data, rclcpp::Time(42, 0));
+
+  for (double value : {gnss.latitude, gnss.longitude, gnss.altitude, gnss.course_over_ground,
+      gnss.speed_over_ground, gnss.vertical_speed, gnss.time, gnss.gdop, gnss.pdop, gnss.hdop,
+      gnss.vdop, gnss.tdop, gnss.err_spherical, gnss.err_horizontal, gnss.err_vertical,
+      gnss.err_course_over_ground, gnss.err_speed_over_ground, gnss.err_vertical_speed,
+      gnss.err_time})
+  {
+    EXPECT_TRUE(std::isnan(value));
+  }
+  EXPECT_EQ(gps_msgs::msg::GNSSFix::COVARIANCE_TYPE_UNKNOWN, gnss.position_covariance_type);
+  // The signals are still there.
+  EXPECT_EQ(9u, gnss.status.satellite_signals.size());
+}
+
+TEST(GpsdParser, GnssFixIgnoresLegacyFixSemantics)
+{
+  // legacy_fix_semantics keeps GPSFix as older releases published it. GNSSFix
+  // has no older releases.
+  auto context = makeContext();
+  context.legacy_fix_semantics = true;
+  auto parser = makeParser(context);
+  gps_data_t data = makeDualBandFix();
+  setFixStatus(data, gpsd_client::gps_h::kStatusDr);
+
+  const auto gps = parser->parseGpsFix(data, rclcpp::Time(42, 0));
+  EXPECT_EQ(gps_msgs::msg::GPSStatus::STATUS_FIX, gps.status.status);
+  EXPECT_DOUBLE_EQ(4.5, gps.err);
+
+  const auto gnss = parser->parseGnssFix(data, rclcpp::Time(42, 0));
+  EXPECT_EQ(gps_msgs::msg::GNSSStatus::STATUS_DR_FIX, gnss.status.status);
+  EXPECT_EQ(gps_msgs::msg::GNSSStatus::SOURCE_NONE, gnss.status.position_source);
+  EXPECT_DOUBLE_EQ(5.5, gnss.err_spherical);
+  EXPECT_DOUBLE_EQ(4.5, gnss.err_horizontal);
+}
+
+TEST(GpsdParser, GnssFixClampsInvalidSatelliteCounts)
+{
+  auto parser = makeParser();
+  gps_data_t overflow = makeThreeDFix();
+  overflow.satellites_visible = MAXCHANNELS + 500;
+  overflow.satellites_used = MAXCHANNELS + 500;
+  const auto status = parser->parseGnssFix(overflow, rclcpp::Time(42, 0)).status;
+  EXPECT_EQ(MAXCHANNELS, status.satellites_visible);
+  EXPECT_EQ(MAXCHANNELS, status.satellites_used);
+  EXPECT_EQ(static_cast<std::size_t>(MAXCHANNELS), status.satellite_signals.size());
 }
 
 TEST(GpsdParser, NavSatFixStampFallsBackOnOutOfRangeGpsTime)

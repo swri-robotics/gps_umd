@@ -217,6 +217,8 @@ class VersionRun:
 
         params = ['-p', 'host:=127.0.0.1', '-p', f'port:={self.port}',
                   '-p', 'publish_gpsd_raw:=true', '-p', 'publish_gpsd_json:=true',
+                  # Off by default on Rolling, where GNSSFix replaces it.
+                  '-p', 'publish_extended_fix:=true',
                   '-p', 'publish_rate:=10', '-p', 'frame_id:=gps',
                   '-p', 'use_gps_time:=false', '-p', 'check_fix_by_variance:=false',
                   '-p', 'override_augmentation_source:=false']

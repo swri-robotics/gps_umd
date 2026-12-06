@@ -44,6 +44,8 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <gps_msgs/msg/gps_fix.hpp>
+#include <gps_msgs/msg/gnss_fix.hpp>
+#include <gps_msgs/msg/gnss_status.hpp>
 #include <gps_msgs/msg/gpsd_json.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
 
@@ -53,6 +55,19 @@
 
 namespace gpsd_client
 {
+/* Which fix messages are published by default: GNSSFix and GNSSStatus on
+ * Rolling, and GPSFix on every released distro, so a release never changes
+ * what an existing system receives. CMakeLists.txt sets this from ROS_DISTRO
+ * at build time.
+ */
+#ifndef GPSD_CLIENT_PUBLISH_GNSS_DEFAULT
+#define GPSD_CLIENT_PUBLISH_GNSS_DEFAULT 0
+#endif
+/// Default for publish_gnss: true on Rolling.
+inline constexpr bool kPublishGnssByDefault = GPSD_CLIENT_PUBLISH_GNSS_DEFAULT != 0;
+/// Default for publish_extended_fix: true everywhere but Rolling.
+inline constexpr bool kPublishExtendedFixByDefault = !kPublishGnssByDefault;
+
 /// The highest publish_rate, in Hz, the timer can run at: its period is a
 /// whole number of milliseconds.
 constexpr int kMaxPublishRate = 1000;
@@ -105,6 +120,8 @@ public:
     override_augmentation_source_(false),
     publish_gpsd_raw_(false),
     publish_gpsd_json_(false),
+    publish_extended_fix_(kPublishExtendedFixByDefault),
+    publish_gnss_(kPublishGnssByDefault),
     frame_id_("gps"),
     publish_rate_(10)
   {
@@ -119,6 +136,8 @@ public:
     this->declare_parameter("override_augmentation_source", rclcpp::PARAMETER_BOOL);
     this->declare_parameter("publish_gpsd_raw", rclcpp::PARAMETER_BOOL);
     this->declare_parameter("publish_gpsd_json", rclcpp::PARAMETER_BOOL);
+    this->declare_parameter("publish_extended_fix", rclcpp::PARAMETER_BOOL);
+    this->declare_parameter("publish_gnss", rclcpp::PARAMETER_BOOL);
     this->declare_parameter("frame_id", rclcpp::PARAMETER_STRING);
     this->declare_parameter("publish_rate", rclcpp::PARAMETER_INTEGER);
     this->declare_parameter("uncertainty_to_sigma", rclcpp::PARAMETER_DOUBLE);
@@ -149,6 +168,8 @@ protected:
       override_augmentation_source_);
     this->get_parameter_or("publish_gpsd_raw", publish_gpsd_raw_, publish_gpsd_raw_);
     this->get_parameter_or("publish_gpsd_json", publish_gpsd_json_, publish_gpsd_json_);
+    this->get_parameter_or("publish_extended_fix", publish_extended_fix_, publish_extended_fix_);
+    this->get_parameter_or("publish_gnss", publish_gnss_, publish_gnss_);
     this->get_parameter_or("frame_id", frame_id_, frame_id_);
     this->get_parameter_or("publish_rate", publish_rate_, publish_rate_);
     this->get_parameter_or("uncertainty_to_sigma", uncertainty_to_sigma_, uncertainty_to_sigma_);
@@ -199,8 +220,30 @@ protected:
 
     publish_period_ms_ = std::chrono::milliseconds{static_cast<int>(1000 / publish_rate_)};
 
-    gps_fix_pub_ = this->template create_publisher<gps_msgs::msg::GPSFix>("extended_fix", 1);
     navsatfix_pub_ = this->template create_publisher<sensor_msgs::msg::NavSatFix>("fix", 1);
+
+    /* GPSFix on extended_fix is on its way out: its status merges a
+     * multi-band receiver's signals into one entry per satellite, and its
+     * units predate REP 103. GNSSFix and GNSSStatus replace it, published by
+     * default on Rolling; released distros keep extended_fix by default.
+     */
+    if (publish_extended_fix_) {
+      gps_fix_pub_ = this->template create_publisher<gps_msgs::msg::GPSFix>("extended_fix", 1);
+      RCLCPP_WARN(
+        this->get_logger(),
+        "Publishing extended_fix (gps_msgs/GPSFix), which will be deprecated in a "
+        "future release in favor of gnss_fix (gps_msgs/GNSSFix) and gnss_status "
+        "(gps_msgs/GNSSStatus). %s",
+        publish_gnss_ ?
+        "Set publish_extended_fix to false once nothing needs extended_fix." :
+        "Set publish_gnss to true to publish those, and publish_extended_fix to "
+        "false once nothing needs extended_fix.");
+    }
+    if (publish_gnss_) {
+      gnss_fix_pub_ = this->template create_publisher<gps_msgs::msg::GNSSFix>("gnss_fix", 1);
+      gnss_status_pub_ =
+        this->template create_publisher<gps_msgs::msg::GNSSStatus>("gnss_status", 1);
+    }
 
     ParserContext context{frame_id_, use_gps_time_, check_fix_by_variance_,
       override_augmentation_source_, uncertainty_to_sigma_, legacy_fix_semantics_};
@@ -334,6 +377,8 @@ protected:
     skyview_cache_ = {};
 
     gps_fix_pub_.reset();
+    gnss_fix_pub_.reset();
+    gnss_status_pub_.reset();
     navsatfix_pub_.reset();
     gpsd_raw_pub_.reset();
     gpsd_json_pub_.reset();
@@ -431,8 +476,17 @@ protected:
 
     const rclcpp::Time & now = last_report_time;
 
-    RCLCPP_DEBUG(this->get_logger(), "Publishing gps fix...");
-    gps_fix_pub_->publish(parser_->parseGpsFix(gps_data_, now));
+    if (gps_fix_pub_) {
+      RCLCPP_DEBUG(this->get_logger(), "Publishing gps fix...");
+      gps_fix_pub_->publish(parser_->parseGpsFix(gps_data_, now));
+    }
+
+    if (gnss_fix_pub_) {
+      RCLCPP_DEBUG(this->get_logger(), "Publishing gnss fix and status...");
+      gps_msgs::msg::GNSSFix gnss_fix = parser_->parseGnssFix(gps_data_, now);
+      gnss_status_pub_->publish(gnss_fix.status);
+      gnss_fix_pub_->publish(gnss_fix);
+    }
 
     std::optional<sensor_msgs::msg::NavSatFix> navsat_fix = parser_->parseNavSatFix(gps_data_, now);
     if (navsat_fix.has_value()) {
@@ -589,7 +643,11 @@ private:
     bool valid{false};
   };
 
+  /// Null unless publish_extended_fix is set; doubles as the enabled flag.
   PublisherPtr<NodeT, gps_msgs::msg::GPSFix> gps_fix_pub_;
+  /// Both null unless publish_gnss is set; gnss_fix_pub_ doubles as the flag.
+  PublisherPtr<NodeT, gps_msgs::msg::GNSSFix> gnss_fix_pub_;
+  PublisherPtr<NodeT, gps_msgs::msg::GNSSStatus> gnss_status_pub_;
   PublisherPtr<NodeT, sensor_msgs::msg::NavSatFix> navsatfix_pub_;
   /// Null unless publish_gpsd_raw is set; doubles as the enabled flag.
   PublisherPtr<NodeT, GpsdRawMsg> gpsd_raw_pub_;
@@ -635,6 +693,8 @@ private:
   bool override_augmentation_source_;
   bool publish_gpsd_raw_;
   bool publish_gpsd_json_;
+  bool publish_extended_fix_;
+  bool publish_gnss_;
   std::string frame_id_;
   int publish_rate_;
   /// Seconds between attempts to reconnect to GPSd; 0 or less never retries.

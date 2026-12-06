@@ -38,6 +38,10 @@ The build must export compile commands:
 
     colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
+A file that can't be checked for want of them -- a source file the build has no
+command for, or a header in a package with none -- is listed in a warning rather
+than skipped silently.  The warning does not change the exit status.
+
 By default the findings are advice and the exit status is 0; --strict exits 1
 when there are findings, and --strict-on DISTRO does so only for builds against
 that ROS distro.
@@ -352,21 +356,53 @@ def with_language_standard(entry):
     return fixed
 
 
+def package_of(path):
+    """Return the repository package (top-level directory) a path is in."""
+    return os.path.relpath(path, REPO).split(os.sep)[0]
+
+
 def to_sources(files, commands):
-    """Map each file to the source file IWYU should compile to check it."""
+    """
+    Map each file to the source file IWYU should compile to check it.
+
+    Returns the sources, and the files that can't be checked for want of compile
+    commands: a source file the build has no command for, or a header in a
+    package the build has no commands for at all.  A header whose package does
+    have them but no source of the same name is skipped by design, and is in
+    neither list.
+    """
     sources = set()
+    unchecked = []
+    built_packages = {package_of(source) for source in commands}
     for name in files:
         path = os.path.realpath(name)
         if path in commands:
             sources.add(path)
-        elif path.endswith(HEADER_EXTENSIONS):
+        elif path.endswith(HEADER_EXTENSIONS) and package_of(path) in built_packages:
             stem = os.path.splitext(os.path.basename(path))[0]
-            package = os.path.relpath(path, REPO).split(os.sep)[0]
+            package = package_of(path)
             for source in commands:
                 if (os.path.splitext(os.path.basename(source))[0] == stem and
-                        os.path.relpath(source, REPO).split(os.sep)[0] == package):
+                        package_of(source) == package):
                     sources.add(source)
-    return sorted(sources)
+        else:
+            unchecked.append(path)
+    return sorted(sources), unchecked
+
+
+def warn_unchecked(unchecked, build_dir):
+    """Say which files were not checked because the build has no compile commands for them."""
+    if not unchecked:
+        return
+    print(f'iwyu_check: warning: {len(unchecked)} files not checked: no compile commands '
+          f'for them under {build_dir}.')
+    for path in sorted(unchecked):
+        print(f'  {os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else path}')
+    packages = sorted({package_of(path) for path in unchecked
+                       if path.startswith(REPO + os.sep)})
+    if packages:
+        print(f'  Build with: colcon build --packages-select {" ".join(packages)} '
+              '--cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
 
 
 def restyle(line):
@@ -444,7 +480,11 @@ def main():
 
     args.strict = args.strict or ros_distro(commands) in args.strict_on
 
-    sources = sorted(commands) if args.all else to_sources(args.files, commands)
+    if args.all:
+        sources, unchecked = sorted(commands), []
+    else:
+        sources, unchecked = to_sources(args.files, commands)
+    warn_unchecked(unchecked, build_dir)
     if not sources:
         return 0
 
@@ -468,7 +508,7 @@ def main():
         per_package = collections.Counter()
         lines = collections.Counter()
         for path, (add, remove) in findings.items():
-            package = os.path.relpath(path, REPO).split(os.sep)[0]
+            package = package_of(path)
             per_package[package] += 1
             lines[package] += len(add) + len(remove)
         for package in sorted(per_package):

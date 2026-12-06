@@ -196,6 +196,24 @@ This depends on what the receiver sends, not on the GPSd version. On GPSd
 without `uSat`, libgps returns before resetting `satellites_used`, so the count
 there can be stale.
 
+## A multi-band receiver lists each signal, and libgps counts signals
+
+**GPSd:** a receiver that tracks several signals from each satellite — a
+u-blox F9P, on GPS L1 C/A and L2 CL — reports each signal separately, and the
+`SKY` report lists a dual-band satellite once per signal, with the same `PRN`,
+`el` and `az` and a different `sigid` and `ss`. An F9P's report of 11 entries
+held 7 satellites. libgps counts `satellites_visible` and `satellites_used`
+from those entries, so both count signals. `gnssid` and `sigid` mean nothing
+when `svid` is 0.
+
+**Here:** `GPSStatus` has no field for the signal, so `extended_fix` merges the
+entries of each PRN into one, with the strongest signal's SNR, used if any
+signal is; its counts are of satellites. `gnss_fix` and `gnss_status`
+(`GNSSStatus`) keep every signal as a `GNSSSignal` with its `gnss_id` and
+`signal_id` (`GNSS_ID_UNKNOWN` and `SIGNAL_ID_UNKNOWN` when `svid` is 0), and
+count satellites the same way. `gpsd_raw` mirrors the
+entries as GPSd sent them.
+
 ## Arrays without counts
 
 **GPSd:** `rawdata_t::meas[]` and `gps_data_t::imu[]` carry no length. GPSd's
@@ -216,6 +234,10 @@ headers appear.
 **Here:** the generated constants reverse the name, so GPSd's `LATLON_SET`
 becomes `SET_LATLON`. A test includes `<gps.h>` before the generated headers to
 keep that guarantee standing.
+
+`gps.h` also defines `GNSSID_GPS`, `GNSSID_SBAS` and the like, so
+`GNSSSignal`'s constellation constants are `GNSS_ID_GPS`, `GNSS_ID_SBAS` and so
+on.
 
 GPSd also renames these between releases: `STATUS_FIX` and `STATUS_DGPS_FIX`
 became `STATUS_GPS` and `STATUS_DGPS`. Code that needs them probes with `#ifdef`

@@ -191,8 +191,12 @@ std::string skyJson(
         << ",\"ss\":" << sat.snr
         << ",\"used\":" << (sat.used ? "true" : "false")
         << ",\"gnssid\":" << sat.gnssid
-        << ",\"svid\":" << (sat.svid >= 0 ? sat.svid : sat.prn)
-        << "}";
+        << ",\"svid\":" << (sat.svid >= 0 ? sat.svid : sat.prn);
+    // Every supported libgps reads sigid, back to 3.20.
+    if (sat.sigid >= 0) {
+      out << ",\"sigid\":" << sat.sigid;
+    }
+    out << "}";
   }
   out << "]}";
 

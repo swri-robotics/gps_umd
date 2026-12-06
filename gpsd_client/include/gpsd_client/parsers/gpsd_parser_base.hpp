@@ -33,7 +33,9 @@
 #include <optional>  // IWYU pragma: keep
 #include <utility>
 
+#include <gps_msgs/msg/gnss_fix.hpp>
 #include <gps_msgs/msg/gps_fix.hpp>
+#include <gps_msgs/msg/gps_status.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
 
 #include <gpsd_client/gps.hpp>
@@ -66,6 +68,10 @@ public:
     const gps_data_t & data,
     const rclcpp::Time & stamp) const override;
 
+  [[nodiscard]] gps_msgs::msg::GNSSFix parseGnssFix(
+    const gps_data_t & data,
+    const rclcpp::Time & stamp) const override;
+
   [[nodiscard]] std::optional<sensor_msgs::msg::NavSatFix> parseNavSatFix(
     const gps_data_t & data, const rclcpp::Time & fallback_stamp) const override;
 
@@ -75,6 +81,22 @@ protected:
   [[nodiscard]] virtual int getFixStatus(const gps_data_t & data) const = 0;
 
 private:
+  /// The fix status and sources, which GPSStatus and GNSSStatus share.
+  struct FixStatus
+  {
+    /// True if the report holds a fix to publish: a 2D or 3D one that passes
+    /// check_fix_by_variance.
+    bool has_fix{false};
+    int16_t status{gps_msgs::msg::GPSStatus::STATUS_NO_FIX};
+    uint16_t motion_source{gps_msgs::msg::GPSStatus::SOURCE_NONE};
+    uint16_t orientation_source{gps_msgs::msg::GPSStatus::SOURCE_NONE};
+    uint16_t position_source{gps_msgs::msg::GPSStatus::SOURCE_NONE};
+  };
+
+  /// @param legacy Map the status as legacy_fix_semantics has it: only ever
+  ///        for GPSFix.
+  [[nodiscard]] FixStatus fixStatus(const gps_data_t & data, bool legacy) const;
+
   /// True if any satellite used in the solution is an SBAS satellite.
   static bool usedSbas(const gps_data_t & data);
 
@@ -92,7 +114,7 @@ private:
   /// fix, which has no altitude, and epv too otherwise.
   static bool hasValidVariance(const gps_data_t & data);
 
-  [[nodiscard]] int16_t mapGpsFixStatus(int gpsd_status, bool sbas_used) const;
+  static int16_t mapGpsFixStatus(int gpsd_status, bool sbas_used, bool legacy);
 
   static int8_t mapNavSatStatus(int gpsd_status, bool sbas_used);
 

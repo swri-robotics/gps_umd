@@ -33,6 +33,7 @@
 #include <string>
 
 #include <gps_msgs/msg/gps_fix.hpp>
+#include <gps_msgs/msg/gnss_fix.hpp>
 #include <rclcpp/time.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
 
@@ -77,7 +78,18 @@ public:
   [[nodiscard]] virtual bool isOnline(const gps_data_t & data) const = 0;
 
   /// Convert a report into a GPSFix message stamped with @p stamp.
+  ///
+  /// GPSStatus has no way to say which signal an entry is, so a satellite
+  /// GPSd reports several signals for is one entry here, with the strongest
+  /// signal's SNR. parseGnssFix() keeps them apart.
   [[nodiscard]] virtual gps_msgs::msg::GPSFix parseGpsFix(
+    const gps_data_t & data,
+    const rclcpp::Time & stamp) const = 0;
+
+  /// Convert a report into a GNSSFix message stamped with @p stamp: the fix of
+  /// parseGpsFix() in REP 103 units, with one entry per signal. GNSSFix is new,
+  /// so legacy_fix_semantics does not apply to it.
+  [[nodiscard]] virtual gps_msgs::msg::GNSSFix parseGnssFix(
     const gps_data_t & data,
     const rclcpp::Time & stamp) const = 0;
 

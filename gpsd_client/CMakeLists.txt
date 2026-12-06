@@ -56,6 +56,36 @@ target_include_directories(${PROJECT_NAME}
 target_compile_definitions(${PROJECT_NAME}
   PRIVATE "COMPOSITION_BUILDING_DLL")
 
+# GNSSFix and GNSSStatus replace GPSFix. Rolling publishes them by default;
+# every released distro keeps publishing GPSFix on extended_fix by default, so
+# a release never changes what an existing system receives, and can opt in.
+# ROS_DISTRO comes from ros_environment's environment hook, which is why
+# package.xml build-depends on it: on the build farm only the build
+# dependencies are installed before /opt/ros/<distro>/setup.sh is sourced.
+if("$ENV{ROS_DISTRO}" STREQUAL "")
+  message(WARNING "ROS_DISTRO is not set, so publish_gnss defaults to false as on "
+    "a released distro. Source the ROS setup script, which sets it through "
+    "ros_environment, to build with the default for your distro.")
+endif()
+if("$ENV{ROS_DISTRO}" STREQUAL "rolling")
+  set(GPSD_CLIENT_PUBLISH_GNSS_DEFAULT 1)
+  set(GPSD_CLIENT_PUBLISH_GNSS "true")
+  set(GPSD_CLIENT_PUBLISH_EXTENDED_FIX "false")
+else()
+  set(GPSD_CLIENT_PUBLISH_GNSS_DEFAULT 0)
+  set(GPSD_CLIENT_PUBLISH_GNSS "false")
+  set(GPSD_CLIENT_PUBLISH_EXTENDED_FIX "true")
+endif()
+message(STATUS "gpsd_client: ROS_DISTRO '$ENV{ROS_DISTRO}', "
+  "publish_gnss defaults to ${GPSD_CLIENT_PUBLISH_GNSS}")
+# PUBLIC: the node templates are compiled into the tests too.
+target_compile_definitions(${PROJECT_NAME}
+  PUBLIC "GPSD_CLIENT_PUBLISH_GNSS_DEFAULT=${GPSD_CLIENT_PUBLISH_GNSS_DEFAULT}")
+
+# The shipped parameters, with the defaults above filled in.
+set(GPSD_CLIENT_CONFIG "${CMAKE_CURRENT_BINARY_DIR}/config/gpsd_client.yaml")
+configure_file(config/gpsd_client.yaml.in "${GPSD_CLIENT_CONFIG}" @ONLY)
+
 # Both nodes ship in the one library; which one runs is a question of the
 # plugin a container is asked to load. See the use_lifecycle launch argument.
 rclcpp_components_register_nodes(${PROJECT_NAME}
@@ -197,7 +227,11 @@ if(BUILD_TESTING)
   # The parameter file the launch file installs, checked against what the node
   # declares: get_parameter_or() silently ignores a misspelled key.
   target_compile_definitions(test_gpsd_client_node PRIVATE
-    GPSD_CLIENT_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/gpsd_client.yaml")
+    GPSD_CLIENT_CONFIG="${GPSD_CLIENT_CONFIG}")
+  # Checked against the library's own default, which comes from the same place.
+  if("$ENV{ROS_DISTRO}" STREQUAL "rolling")
+    target_compile_definitions(test_gpsd_client_node PRIVATE GPSD_CLIENT_TEST_ROLLING)
+  endif()
 
   foreach(target test_gpsd_parser test_gpsd_raw_parser test_gpsd_json_fixture
       test_gpsd_client_node)
@@ -291,8 +325,8 @@ install(TARGETS ${PROJECT_NAME}
 install(DIRECTORY launch
     DESTINATION share/${PROJECT_NAME}/)
 
-install(DIRECTORY config
-    DESTINATION share/${PROJECT_NAME}/)
+install(FILES "${GPSD_CLIENT_CONFIG}"
+    DESTINATION share/${PROJECT_NAME}/config)
 
 # Nothing is exported on purpose. This package installs no headers, so there is
 # no interface to compile against, and its library is a component plugin that

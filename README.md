@@ -21,11 +21,11 @@ Each package's README covers its nodes, topics and parameters.
 
 Package | Description
 :------ | :----------
-[`gpsd_client`](gpsd_client/README.md) | Connects to a GPSd server and publishes its fixes as `sensor_msgs/NavSatFix` and `gps_msgs/GPSFix`, and optionally everything else GPSd reports. Runs as a plain or a managed (lifecycle) node.
-[`gps_msgs`](gps_msgs/README.md) | `GPSFix` and `GPSStatus`, and the `GPSDRaw<MAJOR>v<MINOR>` and `GPSDJson` messages mirroring GPSd's data.
+[`gpsd_client`](gpsd_client/README.md) | Connects to a GPSd server and publishes its fixes as `sensor_msgs/NavSatFix` and `gps_msgs/GNSSFix` or `gps_msgs/GPSFix`, and optionally everything else GPSd reports. Runs as a plain or a managed (lifecycle) node.
+[`gps_msgs`](gps_msgs/README.md) | `GNSSFix`, `GNSSStatus` and `GNSSSignal`, the older `GPSFix` and `GPSStatus` they supersede, and the `GPSDRaw<MAJOR>v<MINOR>` and `GPSDJson` messages mirroring GPSd's data.
 [`gps_tools`](gps_tools/README.md) | Translates between `NavSatFix` and `GPSFix`, live or in recorded bags, and converts fixes to and from UTM odometry.
 [`gps_umd`](gps_umd/README.md) | Metapackage that installs the non-GUI packages (`gpsd_client`, `gps_msgs`, `gps_tools`).
-[`rqt_gps_skyview`](rqt_gps_skyview/README.md) | Optional `rqt` GUI plugin that visualizes satellites from `GPSFix` and `GPSStatus` messages in a polar skyplot, SNR chart, and status table.
+[`rqt_gnss_skyview`](rqt_gnss_skyview/README.md) | Optional `rqt` GUI plugin that visualizes satellites from `GNSSFix`, `GPSFix`, `GNSSStatus` and `GPSStatus` messages in a polar skyplot, SNR chart, and status table.
 
 To get started:
 

@@ -41,13 +41,27 @@ with open(gpsd_client_params_file, 'r') as f:
     gpsd_client_params = yaml.safe_load(f)['gpsd_client']['ros__parameters']
 
 
+# Which fix messages to publish can be chosen at launch; the defaults are the
+# shipped file's, which depend on the ROS distro the package was built for.
+FIX_MESSAGE_ARGUMENTS = {
+    'publish_gnss': 'Publish gnss_fix (gps_msgs/GNSSFix) and gnss_status '
+                    '(gps_msgs/GNSSStatus). Defaults to true on Rolling.',
+    'publish_extended_fix': 'Publish extended_fix (gps_msgs/GPSFix), which will be '
+                            'deprecated in favor of the GNSS messages. Defaults to '
+                            'true on every distro but Rolling.',
+}
+
+
 def gpsd_client_node(plugin):
     """Describe the gpsd_client component, managed or not."""
     return ComposableNode(
         package='gpsd_client',
         plugin=plugin,
         name='gpsd_client',
-        parameters=[gpsd_client_params])
+        parameters=[
+            gpsd_client_params,
+            {name: LaunchConfiguration(name) for name in FIX_MESSAGE_ARGUMENTS},
+        ])
 
 
 def generate_launch_description():
@@ -96,7 +110,15 @@ def generate_launch_description():
                 target_action=target,
                 on_exit=on_exit))
 
-    return launch.LaunchDescription([
+    fix_message_arguments = [
+        DeclareLaunchArgument(
+            name,
+            default_value=str(gpsd_client_params[name]).lower(),
+            description=description)
+        for name, description in FIX_MESSAGE_ARGUMENTS.items()
+    ]
+
+    return launch.LaunchDescription(fix_message_arguments + [
         DeclareLaunchArgument(
             'use_lifecycle',
             default_value='false',

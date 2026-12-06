@@ -1,5 +1,6 @@
 // *****************************************************************************
 //
+// Copyright (c) 2010, Ken Tossell
 // Copyright (c) 2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without

@@ -147,8 +147,9 @@ that line was removed (`sizeof(buffer) <= waiting + response_length`, from
 GPSd commit 59efffe0). `recv()` is asked for exactly the free space, so one
 large burst fills the 20480-byte buffer to the byte, which is normal, and the
 reports queued behind the current line are thrown away. The next read starts
-partway through a line. 3.27.5 and earlier only clear an empty buffer. Still
-on GPSd master as of f3923206 (2026-12-04).
+partway through a line. 3.27.5 and earlier only clear an empty buffer. Only
+3.28 is affected: GPSd master fixed it in 35f77a2f (2026-12-05, GPSd issue
+437), which no release carries yet.
 
 A receiver that sends large bursts hits this every few seconds. A u-blox
 ZED-F9P sends several SKY reports per epoch, each with around 50 satellites;

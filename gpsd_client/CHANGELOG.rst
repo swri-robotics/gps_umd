@@ -2,8 +2,8 @@
 Changelog for package gpsd_client
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+4.0.0 (2026-12-05)
+------------------
 * Fix undecodable GPSd reports disconnecting device (`#228 <https://github.com/swri-robotics/gps_umd/issues/228>`_)
 * Adding support for GPSd 3.28 (`#226 <https://github.com/swri-robotics/gps_umd/issues/226>`_)
 * Add skyview visualization (`#223 <https://github.com/swri-robotics/gps_umd/issues/223>`_)

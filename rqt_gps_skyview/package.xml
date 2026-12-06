@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>rqt_gps_skyview</name>
-  <version>3.1.1</version>
+  <version>4.0.0</version>
   <description>
     C++ rqt GUI plugin visualizing GNSS satellite skyview, SNR, and status from
     gps_msgs/GPSFix and gps_msgs/GPSStatus messages

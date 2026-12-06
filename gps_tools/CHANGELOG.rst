@@ -2,8 +2,8 @@
 Changelog for package gps_tools
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+4.0.0 (2026-12-05)
+------------------
 * Enabling Include What You Use and cleaning up includes (`#219 <https://github.com/swri-robotics/gps_umd/issues/219>`_)
 * Log UTM zone at DEBUG instead of INFO in UtmOdometryToNavSatFixComponent (`#218 <https://github.com/swri-robotics/gps_umd/issues/218>`_)
 * Handle lowercase bands, spaces, and null zone in UTMtoLL() (`#213 <https://github.com/swri-robotics/gps_umd/issues/213>`_)

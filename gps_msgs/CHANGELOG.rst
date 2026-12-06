@@ -2,8 +2,8 @@
 Changelog for package gps_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+4.0.0 (2026-12-05)
+------------------
 * Adding support for GPSd 3.28 (`#226 <https://github.com/swri-robotics/gps_umd/issues/226>`_)
 * Guard ../tools tests in gps_msgs/CMakeLists.txt for standalone builds (`#211 <https://github.com/swri-robotics/gps_umd/issues/211>`_)
 * Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)

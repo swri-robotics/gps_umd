@@ -2,6 +2,11 @@
 Changelog for package gps_tools
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Support multiband satellite constellations (`#232 <https://github.com/swri-robotics/gps_umd/issues/232>`_)
+* Contributors: David Anthony
+
 4.0.0 (2026-12-05)
 ------------------
 * Enabling Include What You Use and cleaning up includes (`#219 <https://github.com/swri-robotics/gps_umd/issues/219>`_)

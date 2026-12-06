@@ -2,6 +2,9 @@
 Changelog for package gps_umd
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 4.0.0 (2026-12-05)
 ------------------
 * Moving information into per-package READMEs so the documentation is easier to scrape (`#206 <https://github.com/swri-robotics/gps_umd/issues/206>`_)

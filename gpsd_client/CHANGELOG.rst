@@ -2,6 +2,11 @@
 Changelog for package gpsd_client
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Support multiband satellite constellations (`#232 <https://github.com/swri-robotics/gps_umd/issues/232>`_)
+* Contributors: David Anthony
+
 4.0.0 (2026-12-05)
 ------------------
 * Fix undecodable GPSd reports disconnecting device (`#228 <https://github.com/swri-robotics/gps_umd/issues/228>`_)

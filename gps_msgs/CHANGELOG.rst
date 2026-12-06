@@ -2,6 +2,11 @@
 Changelog for package gps_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Support multiband satellite constellations (`#232 <https://github.com/swri-robotics/gps_umd/issues/232>`_)
+* Contributors: David Anthony
+
 4.0.0 (2026-12-05)
 ------------------
 * Adding support for GPSd 3.28 (`#226 <https://github.com/swri-robotics/gps_umd/issues/226>`_)

@@ -1,6 +1,6 @@
 # GPSd quirks and how `gpsd_client` handles them
 
-GPSd and its client library have behaviours that surprise callers. This
+GPSd and its client library have behaviors that surprise callers. This
 document records the ones that shape code in this repository, so a reader
 meeting one of them does not mistake it for a defect here.
 
@@ -119,7 +119,7 @@ name or type. `attitude` is inside it through API 11.0 and outside from API
 12.0, and `gst` is inside through API 13.0 and outside from API 14.0.
 
 That matters because reading a union member the report did not populate is a
-read of an inactive union member — undefined behaviour, not merely a stale
+read of an inactive union member — undefined behavior, not merely a stale
 value — so whether a given member needs a mask check depends on the version.
 
 **Here:** the generator decides which members are union arms from the struct

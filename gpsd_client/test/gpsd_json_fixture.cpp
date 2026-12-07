@@ -167,7 +167,7 @@ std::string skyJson(
    *     attribute table and reject the unknown key outright, losing the whole
    *     report. So nSat must be omitted there -- those versions count the
    *     satellites array themselves.
-   *   - GPSd 3.22 (API 11) added t_ignore, so from there on an unrecognised
+   *   - GPSd 3.22 (API 11) added t_ignore, so from there on an unrecognized
    *     nSat is harmlessly skipped.
    *   - nSat itself landed mid-API-13, one day before the bump to 14, and
    *     from then on its absence makes libgps discard every satellite.

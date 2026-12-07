@@ -671,7 +671,7 @@ class FieldTypes(unittest.TestCase):
     def test_api_17_count_signedness(self):
         # GPSd 3.28 (API 17) changed gps_data_t::satellites_visible and
         # devices.ndevices from int to unsigned. Downstream code comparing
-        # either against a signed value changes behaviour, so the message must
+        # either against a signed value changes behavior, so the message must
         # say which one it carries.
         for pair in ALL_PAIRS:
             actual = message_typed_fields(pair, 'GPSDRaw')
@@ -910,11 +910,11 @@ class CheckedInFilesAreUpToDate(unittest.TestCase):
             rev = gen.REFERENCE_REVS[pair].replace('release-', '')
             self.assertIn(f"gpsd: '{rev}'", body)
 
-    def test_message_names_survive_rosidls_normalisation(self):
+    def test_message_names_survive_rosidls_normalization(self):
         """
         No consecutive capitals after the fixed prefix.
 
-        rosidl derives the C struct name by normalising a run of capitals
+        rosidl derives the C struct name by normalizing a run of capitals
         (NED -> Ned) but writes the name as authored into the *referencing*
         message's header. A name like GPSDFixNED16v1 therefore yields
         two spellings that disagree, and the generated C fails to build with
@@ -928,7 +928,7 @@ class CheckedInFilesAreUpToDate(unittest.TestCase):
             self.assertNotRegex(
                 tail, r'[A-Z]{2}',
                 f'{name}: consecutive capitals in {tail!r} will not survive '
-                f"rosidl's name normalisation")
+                f"rosidl's name normalization")
 
     def test_no_workflow_for_an_api_pair_that_does_not_exist(self):
         workflows = [p for p in generated()
@@ -1016,7 +1016,7 @@ class GeneratedParserCode(unittest.TestCase):
         Guard every union arm on the mask.
 
         Reading an arm the mask does not name is a read of an inactive
-        union member -- undefined behaviour, not merely a stale value.
+        union member -- undefined behavior, not merely a stale value.
 
         Scans gps.h for gps_data_t's union block independently of the
         generator, then requires the fill to guard each arm on `in.set`. This

@@ -184,7 +184,7 @@ int main(int argc, char ** argv)
 
   const int exit_code = app.exec();
 
-  // Persist settings and stop Qt timers/subscriptions before cancelling the
+  // Persist settings and stop Qt timers/subscriptions before canceling the
   // executor thread and shutting down rclcpp.
   ros_ok_timer.stop();
   settings.setValue(QStringLiteral("window_geometry"), window.saveGeometry());

@@ -128,7 +128,7 @@ TEST(GpsdRawParser, SkyviewIsTruncatedToTheValidCount)
 {
   // The array the generator deliberately leaves alone: its length lives in a
   // sibling field, so publishing the whole fixed array would emit MAXCHANNELS
-  // entries of uninitialised satellites.
+  // entries of uninitialized satellites.
   gps_data_t data = gpsd_client::test::makeThreeDFixFromJson();
   gpsd_client::GpsdRawMsg msg = makeParser()->parseRaw(data, rclcpp::Time(42, 0));
 
@@ -190,7 +190,7 @@ TEST(GpsdRawParser, CarriesTheSetMaskVerbatim)
 TEST(GpsdRawParser, FixStatusIsCarriedWhereverThisVersionKeepsIt)
 {
   // API 9 keeps the fix status in gps_data_t, API 10+ in gps_fix_t. The raw
-  // message mirrors its own version's layout rather than normalising, so the
+  // message mirrors its own version's layout rather than normalizing, so the
   // field simply lives in a different sub-message either way.
   gps_data_t data = gpsd_client::test::makeEmptyData();
 #ifdef HAVE_GPS_FIX_STATUS
@@ -298,7 +298,7 @@ TEST(GpsdRawParser, AnUnterminatedCharArrayStopsAtTheEndOfTheArray)
   // the array exactly leaves no room for one, and GPSd's own code reads these
   // with bounded calls for that reason. Constructing the ROS string from a
   // plain strlen would run past the array into whatever the struct puts next
-  // -- reading uninitialised bytes at best, off the end of the object at
+  // -- reading uninitialized bytes at best, off the end of the object at
   // worst -- so the fill code bounds it with strnlen(..., sizeof).
   gps_data_t data = gpsd_client::test::makeEmptyData();
   std::memset(data.dev.path, 'x', sizeof(data.dev.path));
@@ -437,7 +437,7 @@ TEST(GpsdRawParser, ReportUnionFillsOnlyTheArmTheMaskNames)
    * mask names may be read -- touching another is a read of an inactive union
    * member. The arms are plain scalars in the message, so the mask is what
    * tells a subscriber whether they mean anything; this asserts the parser
-   * honours it rather than copying whatever the union happened to hold.
+   * honors it rather than copying whatever the union happened to hold.
    */
   gps_data_t data = gpsd_client::test::makeEmptyData();
   gpsd_client::test::setCharArray(data.version.release, "3.27.5");

@@ -27,7 +27,7 @@
 Unit tests for generate_raw_msgs.py.
 
 These feed known gps.h fragments to the parser rather than the real header, so
-they pin the behaviour that matters without needing a GPSd checkout. Run with:
+they pin the behavior that matters without needing a GPSd checkout. Run with:
 
     python3 -m unittest discover -s tools -p 'test_*.py'
 """

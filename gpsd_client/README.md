@@ -97,7 +97,7 @@ With `publish_gpsd_raw` set, `gpsd_client` publishes everything GPSd reports on 
 These messages are complex due to the volume of information contained within them and how C structs and unions are mapped to ROS 2 message datatypes. There are also bugs and quirks in different GPSd versions that further complicate this translation. For more information, see:
 
 * [docs/gpsd-raw-message-structure.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-raw-message-structure.md): message layout and what changes between API versions
-* [docs/gpsd-quirks.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-quirks.md): GPSd behaviours worth knowing before subscribing
+* [docs/gpsd-quirks.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-quirks.md): GPSd behaviors worth knowing before subscribing
 
 Disclaimer
 ----------

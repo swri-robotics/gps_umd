@@ -461,7 +461,7 @@ protected:
       last_report_time = this->get_clock()->now();
       publishJson(message_, last_report_time);
       /* check_fix_by_variance does not gate gpsd_raw: that filter hides GPSd's
-       * stale-fix behaviour from NavSatFix consumers, and applying it here
+       * stale-fix behavior from NavSatFix consumers, and applying it here
        * would make "raw" a filtered topic.
        */
       if (gpsd_raw_pub_ && parser_->isOnline(gps_data_)) {

@@ -606,11 +606,11 @@ def camel(name: str) -> str:
     whether GPSd tagged its inline struct or not.
 
     Acronyms are *not* preserved: gps_fix_t::NED becomes Ned, not NED. rosidl
-    normalises a run of capitals when it derives the C struct name (NED -> Ned)
+    normalizes a run of capitals when it derives the C struct name (NED -> Ned)
     but emits the name as authored in the *referencing* message's header, so a
     name containing consecutive capitals produces two spellings that disagree
     and the generated C fails to compile with "unknown type name". Writing
-    names already in rosidl's normalised form avoids the mismatch entirely.
+    names already in rosidl's normalized form avoids the mismatch entirely.
     """
     return ''.join(part.capitalize() for part in name.split('_') if part)
 
@@ -797,7 +797,7 @@ def add_field(model: Model, fields: List[Field], member: Member, parent: str) ->
         the host and port arguments verbatim (libgps/libgps_core.c), and
         gpsd_client passes `host.c_str()` from a std::string local to start(),
         so those pointers dangle as soon as start() returns. Dereferencing them
-        to build a message would be undefined behaviour in this very package.
+        to build a message would be undefined behavior in this very package.
 
         Nothing is lost here: fixsource_t::spec carries the same information as
         a real char array, and it is published.
@@ -987,7 +987,7 @@ def emit_struct(model: Model, message_name: str, members: List[Member],
     mask-gated scalars on the flat root. The mark is what carries "only one of
     these is valid at a time" through to the fill, where reading an arm the
     mask does not name would be a read of an inactive union member --
-    undefined behaviour, not merely a wasted copy.
+    undefined behavior, not merely a wasted copy.
     """
     fields = model.message(message_name)
     skipped = []

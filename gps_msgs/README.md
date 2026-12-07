@@ -35,5 +35,5 @@ The raw messages are generated from GPSd's headers by `tools/generate_raw_msgs.p
 
 * [The supported GPSd versions](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/README.md#gpsd-parsers)
 * [docs/gpsd-raw-message-structure.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-raw-message-structure.md): message layout and what changes between API versions
-* [docs/gpsd-quirks.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-quirks.md): GPSd behaviours worth knowing before subscribing
+* [docs/gpsd-quirks.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/gpsd-quirks.md): GPSd behaviors worth knowing before subscribing
 * [docs/adding-a-gpsd-api-version.md](https://github.com/swri-robotics/gps_umd/blob/ros2-devel/docs/adding-a-gpsd-api-version.md): adding a message for a new API version

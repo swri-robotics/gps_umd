@@ -127,7 +127,7 @@ TEST(JsonFixture, UnpackStatusIsNotAMalformedInputSignal)
   // fixtures rely on the status to catch a typo: hence the builders, and hence
   // asserting on decoded values.
   //
-  // Which inputs are reported is library behaviour, not a struct member, so
+  // Which inputs are reported is library behavior, not a struct member, so
   // member detection cannot see it and the API version is the only
   // compile-time handle. That is sound because no *release* reports API 16
   // with propagation or API 17 without.

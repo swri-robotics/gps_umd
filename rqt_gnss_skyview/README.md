@@ -4,7 +4,7 @@ An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise
 
 ![rqt_gnss_skyview screenshot](doc/skyview_screenshot.png)
 
-> **Note:** `sensor_msgs/msg/NavSatFix` does not carry per-satellite positions or SNRs, so this plugin subscribes to `gps_msgs/msg/GNSSFix` (published by `gpsd_client` on `/gnss_fix`, by default on Rolling or with `publish_gnss` set) or `gps_msgs/msg/GPSFix` (on `/extended_fix`, by default on released distros). It doesn't subscribe to `GNSSStatus` or `GPSStatus` topics such as `/gnss_status`: a status on its own has no position, DOPs or time for the summary, and the fix carries the same status. Choosing one shows a message saying so.
+> **Note:** `sensor_msgs/msg/NavSatFix` does not carry per-satellite positions or SNRs, so this plugin subscribes to `GNSSFix` (published by `gpsd_client` on `/gnss_fix`, by default on Rolling or with `publish_gnss` set) or `GPSFix` (on `/extended_fix`, by default on released distros). It doesn't subscribe to `GNSSStatus` or `GPSStatus` topics such as `/gnss_status`: a status on its own has no position, DOPs or time for the summary, and the fix carries the same status. Choosing one shows a message saying so.
 
 ## Features
 

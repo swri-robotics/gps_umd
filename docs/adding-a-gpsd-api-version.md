@@ -3,14 +3,14 @@
 GPSd bumps `GPSD_API_MAJOR_VERSION` / `GPSD_API_MINOR_VERSION` every year or
 two, and each bump needs a new `GPSDRaw<MAJOR>v<MINOR>` and its parser. This is
 the procedure. It is short because the generator does most of it. The parts
-that need judgement are called out, and every one of them has bitten this
+that need judgment are called out, and every one of them has bitten this
 package at least once.
 
 Read [gpsd-raw-message-structure.md](gpsd-raw-message-structure.md) and
 [gpsd-quirks.md](gpsd-quirks.md) first if you have not — this document assumes
-the message layout and the GPSd behaviours they describe.
+the message layout and the GPSd behaviors they describe.
 
-## 0. The one thing to internalise
+## 0. The one thing to internalize
 
 **An API pair names a *range* of header states, not one state.** GPSd bumps the
 version when a breaking change begins, then keeps adding fields under the same
@@ -129,7 +129,7 @@ adds one, add it to the relevant dispatch table:
 Derive the mapping from **GPSd's own writer code**, not from the arm's name.
 Several arms — `rtcm2_18` through `rtcm2_24`, and `subframe_t::sub4` — are
 declared in `gps.h` and written by nothing in GPSd. Mapping them by name pattern
-would publish uninitialised union bytes. There are tests pinning them empty,
+would publish uninitialized union bytes. There are tests pinning them empty,
 so leave them that way unless you find the code that fills them.
 
 ## 5. Add manual expectations

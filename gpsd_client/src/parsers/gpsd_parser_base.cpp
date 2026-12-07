@@ -198,7 +198,7 @@ double GpsdParserBase::variance(double uncertainty) const
    * documentation). Where they come from varies:
    *
    *   - GPSd's own estimate, used when the receiver gives none, is DOP times a
-   *     user range error constant labelled "95% confidence" (libgpsd_core.c).
+   *     user range error constant labeled "95% confidence" (libgpsd_core.c).
    *   - Some drivers scale the receiver's figure toward 95%: NavCom by 1.96,
    *     Garmin and Zodiac by CEP95_SIGMA (2.45).
    *   - Others pass the receiver's own figure through: NMEA GBS "expected
@@ -407,7 +407,7 @@ gps_msgs::msg::GNSSFix GpsdParserBase::parseGnssFix(
   using gps_msgs::msg::GNSSSignal;
   constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
-  // A new message, so none of legacy_fix_semantics' old behaviour.
+  // A new message, so none of legacy_fix_semantics' old behavior.
   const FixStatus fix_status = fixStatus(data, false);
 
   GNSSFix fix;

@@ -74,7 +74,7 @@ private:
   /// can be left negative or larger than the array by a partially-filled or
   /// stale report, so it is clamped to [0, MAXCHANNELS] rather than trusted.
   /// Publishing the whole fixed array instead would emit MAXCHANNELS (140, 184
-  /// or 230, depending on the GPSd) entries of uninitialised satellites.
+  /// or 230, depending on the GPSd) entries of uninitialized satellites.
   static std::size_t skyviewCount(const gps_data_t & data);
 
   /// Number of populated entries in gps_data_t::devices.list.

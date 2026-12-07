@@ -201,7 +201,7 @@ def rounded(value):
     # 6 decimal places is ~10cm: far tighter than any error that matters here, and
     # loose enough to absorb the rounding in the .chk's printed form. It is chosen
     # to catch the failures that are actually plausible -- swapped lat/lon, degrees
-    # vs. radians, a field copied from its neighbour -- not to audit GPSd's math.
+    # vs. radians, a field copied from its neighbor -- not to audit GPSd's math.
     PLACES = 6
     return round(value, PLACES)
 
@@ -653,7 +653,7 @@ class EndToEnd(unittest.TestCase):
     def test_skyview_length_always_agrees_with_the_count(self):
         # The array is trimmed to satellites_visible on the way out; a
         # mismatch means the trim is wrong and subscribers are reading
-        # uninitialised entries.
+        # uninitialized entries.
         raws = self.raws()
         self.assertTrue(raws, 'no raw messages captured')
         for msg in raws:
@@ -876,7 +876,7 @@ class AttitudeReports(unittest.TestCase):
 
     # Every ATT report in this log carries all five, in disjoint ranges
     # (heading ~14000, dip ~13600, pitch ~170, roll ~-40). Crossing a field
-    # with its neighbour therefore produces a value the .chk never reported
+    # with its neighbor therefore produces a value the .chk never reported
     # rather than a plausible number.
     FIELDS = ('heading', 'pitch', 'roll', 'dip', 'mag_x')
 
@@ -1050,7 +1050,7 @@ class ImuReports(unittest.TestCase):
         cls.session = capture('ublox-neo-m8u.log')
         cls.chk = chk_reports('ublox-neo-m8u.log')
 
-    def test_imu_entries_are_trimmed_and_labelled(self):
+    def test_imu_entries_are_trimmed_and_labeled(self):
         raws = self.session.messages.get('/gpsd_raw', [])
         self.assertTrue(raws, 'no raw messages captured')
         populated = [m for m in raws if m.imu_msg]

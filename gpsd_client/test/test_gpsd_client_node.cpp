@@ -209,7 +209,7 @@ public:
   {
     /* cancel() only stops a spin() that is already running; a spin() that
      * starts after it runs until the context shuts down. The thread may not
-     * have reached spin() yet, so keep cancelling until spin() has returned.
+     * have reached spin() yet, so keep canceling until spin() has returned.
      */
     while (!stopped_) {
       executor_.cancel();

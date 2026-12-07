@@ -2,7 +2,7 @@
 
 `gpsd_client` mirrors GPSd's `struct gps_data_t` into ROS messages. This
 document describes the shape of those messages and how it varies by GPSd C API
-version. For the GPSd behaviours the mirror has to accommodate, see
+version. For the GPSd behaviors the mirror has to accommodate, see
 [gpsd-quirks.md](gpsd-quirks.md).
 
 ## One set of types per API version
@@ -141,7 +141,7 @@ an earlier report. That is a deliberate guarantee, and a test pins it — but it
 still tells you nothing about this report, so the guard is what you want.
 
 The parser cannot simply copy every arm: reading one the mask does not name is a
-read of an inactive union member, which is undefined behaviour rather than a
+read of an inactive union member, which is undefined behavior rather than a
 merely wrong number.
 
 #### The list is version-dependent

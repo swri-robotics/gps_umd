@@ -96,7 +96,7 @@ constexpr int kNorwayZone = 32;
 
 // Svalbard: band X uses only the odd zones from kSvalbardWestZone to
 // kSvalbardEastZone. Each even zone between them is split down its central
-// meridian, and its odd neighbours each take half.
+// meridian, and its odd neighbors each take half.
 constexpr double kSvalbardSouthEdge = 72.0;
 constexpr double kSvalbardNorthEdge = kNorthernLimit;
 constexpr int kSvalbardWestZone = 31;

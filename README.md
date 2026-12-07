@@ -37,7 +37,7 @@ Further Documentation
 ---------------------
 
 * [docs/gpsd-raw-message-structure.md](docs/gpsd-raw-message-structure.md): message layout and what changes between API versions
-* [docs/gpsd-quirks.md](docs/gpsd-quirks.md): GPSd behaviours worth knowing before subscribing
+* [docs/gpsd-quirks.md](docs/gpsd-quirks.md): GPSd behaviors worth knowing before subscribing
 * [docs/adding-a-gpsd-api-version.md](docs/adding-a-gpsd-api-version.md): adding support for a new GPSd API version
 
 Disclaimer

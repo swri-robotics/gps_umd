@@ -37,8 +37,15 @@ jobs:
     name: gpsd ${{ inputs.gpsd }}
     runs-on: ubuntu-latest
     container: ros:lyrical-ros-base
+    # The default is 6 hours; a hung build should not hold a runner that long.
+    timeout-minutes: 30
+    env:
+      # CMake reads these as the default compiler launchers, so every colcon
+      # build in tools/test_against_gpsd.sh goes through ccache untouched.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # tools/test_against_gpsd.sh assumes a <workspace>/src/<repo> layout.
           path: src/gps_umd
@@ -51,7 +58,7 @@ jobs:
           # bindings; unlike under kilted-ros-base, lyrical-ros-base doesn't
           # pull these in transitively.
           apt-get install -y --no-install-recommends scons pkg-config \
-            python3-dev python3-numpy
+            python3-dev python3-numpy ccache
           rosdep update
           # Skip the system gpsd/libgps: the script builds libgps from source
           # at the requested revision and pins gpsd_client to that exact
@@ -61,7 +68,7 @@ jobs:
             --skip-keys "libgps gpsd"
 
       - name: Cache the built message packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           # gps_msgs has no libgps dependency, so one build serves every API
           # version -- and every one of the per-version workflows. Keyed on the
@@ -71,15 +78,20 @@ jobs:
           # On a cold cache every per-version workflow still builds it, since they run
           # concurrently and cannot share a first build; the payoff is on every
           # run after.
+          #
+          # Bump the v<N> suffix when what the install holds changes without
+          # the hashed files changing: a primary-key hit is never saved again,
+          # so the old contents would otherwise be restored forever. v2 added
+          # the source-hash stamp tools/test_against_gpsd.sh checks.
           path: .gpsd_versions/msgs
           key: >-
-            msgs-${{ runner.os }}-lyrical-${{
+            msgs-v2-${{ runner.os }}-lyrical-${{
               hashFiles('src/gps_umd/gps_msgs/msg/*.msg',
                         'src/gps_umd/gps_msgs/CMakeLists.txt',
                         'src/gps_umd/gps_msgs/package.xml') }}
 
       - name: Cache gpsd build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           # Cache only the expensive, image-independent artifacts: the GPSd
           # clone and the libgps install scons builds from it.
@@ -89,11 +101,35 @@ jobs:
           # image's Python. Restoring them after the image bumps its Python
           # makes CMake reuse the stale _Python3_* cache entries and fail with
           # "Could NOT find Python3 (missing: Development NumPy ...)", even
-          # though a fresh configure in the same container succeeds.
+          # though a fresh configure in the same container succeeds. The
+          # compiler cache below speeds up those builds instead, and is safe
+          # across image changes because ccache hashes the compiler too.
           path: |
             .gpsd_versions/gpsd
             .gpsd_versions/install
           key: gpsd-${{ runner.os }}-${{ inputs.gpsd }}-v3
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          # A new cache per commit, seeded from the newest one for this API
+          # pair. Per pair, because gpsd_client compiles against that pair's
+          # gps.h, so the objects differ between them.
+          key: ccache-gpsd-api-${{ inputs.api }}-${{ github.sha }}
+          restore-keys: ccache-gpsd-api-${{ inputs.api }}-
+
+      - name: Configure the compiler cache
+        shell: bash
+        run: |
+          # Not env: CCACHE_DIR must be absolute, and github.workspace is the
+          # host's path in a container job, not the container's.
+          echo "CCACHE_DIR=${GITHUB_WORKSPACE}/.ccache" >> "$GITHUB_ENV"
+          mkdir -p .ccache
+          # Every distribution and GPSd API version saves its own cache on
+          # every commit, so cap each one to stay well under the repository's
+          # limit.
+          echo "max_size = 200M" > .ccache/ccache.conf
 
       - name: Build gpsd_client against gpsd ${{ inputs.gpsd }} and run tests
         id: run
@@ -131,6 +167,10 @@ jobs:
           name: logs-api-${{ inputs.api }}
           path: .gpsd_versions/logs/
           retention-days: 7
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats
 
       - name: Summary
         if: always()

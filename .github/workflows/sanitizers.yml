@@ -40,12 +40,25 @@ on:
       - '.github/workflows/sanitizers.yml'
   workflow_dispatch:
 
+# A newer push to the same branch or pull request makes a running check
+# pointless, so cancel it. Runs on the default branch are never canceled, so
+# every merged commit is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
 jobs:
   asan_ubsan:
     name: ASan + UBSan
     runs-on: ubuntu-latest
     container: ros:lyrical-ros-base
+    # The default is 6 hours; a hung build should not hold a runner that long.
+    timeout-minutes: 30
     env:
+      # CMake reads these as the default compiler launchers, so every colcon
+      # build goes through ccache without passing them on each command line.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
       # The GPSd this job builds against, and the API pair it must report.
       # 3.27.5 rather than the newest release, on purpose: it is the libgps
       # Ubuntu 26.04 ships, which Lyrical and Rolling build against. Move it
@@ -57,7 +70,7 @@ jobs:
       ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: src/gps_umd
 
@@ -67,7 +80,7 @@ jobs:
           # scons builds libgps. python3-dev and python3-numpy are for
           # gps_msgs' Python bindings; see tools/test_against_gpsd.sh.
           apt-get install -y --no-install-recommends scons pkg-config \
-            python3-dev python3-numpy
+            python3-dev python3-numpy ccache
           rosdep update
           # Never the system libgps: with none installed, nothing can link
           # against it instead of the pinned build.
@@ -75,7 +88,7 @@ jobs:
             --skip-keys "libgps gpsd"
 
       - name: Cache gpsd build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           # The same paths and key as gpsd_api_shared.yml uses for this
           # version, so the two jobs share one libgps-only build.
@@ -83,6 +96,27 @@ jobs:
             .gpsd_versions/gpsd
             .gpsd_versions/install
           key: gpsd-${{ runner.os }}-${{ env.GPSD_VERSION }}-v3
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          # A new cache per commit, seeded from the newest one. Separate from
+          # the other jobs' because the sanitizer flags change every object.
+          key: ccache-sanitizers-${{ github.sha }}
+          restore-keys: ccache-sanitizers-
+
+      - name: Configure the compiler cache
+        shell: bash
+        run: |
+          # Not env: CCACHE_DIR must be absolute, and github.workspace is the
+          # host's path in a container job, not the container's.
+          echo "CCACHE_DIR=${GITHUB_WORKSPACE}/.ccache" >> "$GITHUB_ENV"
+          mkdir -p .ccache
+          # Every distribution and GPSd API version saves its own cache on
+          # every commit, so cap each one to stay well under the repository's
+          # limit.
+          echo "max_size = 200M" > .ccache/ccache.conf
 
       - name: Build libgps ${{ env.GPSD_VERSION }}
         shell: bash
@@ -126,3 +160,7 @@ jobs:
             --ctest-args -R '^test_(gpsd_parser|gpsd_raw_parser|gpsd_json_fixture|gpsd_raw_include_order|gps_h|gpsd_lifecycle|gpsd_client_node|conversions|conversions_deprecated_header|utm_components)$'
           # colcon test exits 0 on test failures; test-result does not.
           colcon test-result --verbose
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats

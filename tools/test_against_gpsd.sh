@@ -321,24 +321,32 @@ build_and_test_client() {
   # against an install prefix that did not contain it.
   local msgs=${GPSD_MSGS_INSTALL:-${CACHE}/msgs/install}
 
-  # Rebuild when any .msg is newer than the install, not just when the install
-  # is missing. The messages are generated, so they change whenever the
-  # generator does, and a stale install fails far from its cause: gpsd_client
-  # compiles against message headers that lack a constant or field the
-  # generated fill code references, for every version at once.
-  local stale=""
+  # Rebuild when the message sources differ from the ones the install was built
+  # from, not just when the install is missing. The messages are generated, so
+  # they change whenever the generator does, and a stale install fails far from
+  # its cause: gpsd_client compiles against message headers that lack a
+  # constant or field the generated fill code references, for every version at
+  # once.
+  #
+  # Compared by content, not mtime: a fresh git checkout makes every .msg newer
+  # than an install restored from a CI cache, which would discard that cache on
+  # every run. The hashed files are the ones the CI cache key hashes.
+  local msgs_hash
+  msgs_hash=$(cd "${REPO_DIR}/gps_msgs" &&
+              find msg -name '*.msg' -print0 | LC_ALL=C sort -z |
+                xargs -0 cat CMakeLists.txt package.xml | sha256sum)
+  local stamp=${msgs}/.gps_umd_msgs_hash
   if [ -f "${msgs}/setup.bash" ] && \
-     [ -n "$(find "${REPO_DIR}/gps_msgs/msg" -name '*.msg' \
-                  -newer "${msgs}/setup.bash" -print -quit 2>/dev/null)" ]; then
-    stale=1
-    log "message definitions are newer than ${msgs}; rebuilding them"
+     [ "$(cat "${stamp}" 2>/dev/null)" != "${msgs_hash}" ]; then
+    log "message definitions differ from those in ${msgs}; rebuilding them"
     rm -rf "${msgs}" "$(dirname "${msgs}")/build"
   fi
-  if [ ! -f "${msgs}/setup.bash" ] || [ -n "${stale}" ]; then
+  if [ ! -f "${msgs}/setup.bash" ]; then
     (cd "${WORKSPACE}" &&
      colcon build --packages-up-to gpsd_client --packages-skip gpsd_client \
        --build-base "$(dirname "${msgs}")/build" --install-base "${msgs}" \
        >"${LOGS}/msgs.log" 2>&1) || return 5
+    echo "${msgs_hash}" > "${stamp}"
   fi
   # colcon's generated setup.bash reads COLCON_TRACE and other variables it
   # never sets, so it trips the script's `set -u`. Sourcing it is the supported

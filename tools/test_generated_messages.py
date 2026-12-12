@@ -906,6 +906,8 @@ class CheckedInFilesAreUpToDate(unittest.TestCase):
             self.assertIn(f"msg: 'GPSDRaw{pair[0]}v{pair[1]}'", body)
             # Must call the shared workflow, not carry its own copy of the logic.
             self.assertIn('uses: ./.github/workflows/gpsd_api_shared.yml', body)
+            # A superseded push must not keep building GPSd from source.
+            self.assertIn('cancel-in-progress:', body)
             # The revision must be the one the message was generated from.
             rev = gen.REFERENCE_REVS[pair].replace('release-', '')
             self.assertIn(f"gpsd: '{rev}'", body)

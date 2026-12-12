@@ -1760,6 +1760,23 @@ def emit_selection_ladder() -> str:
     return '\n'.join(out)
 
 
+# The concurrency block of every per-version workflow. A plain string rather
+# than part of the f-string in emit_version_workflow, so its GitHub expressions
+# need no doubled braces, and split so no source line is too long.
+VERSION_WORKFLOW_CONCURRENCY = (
+    '# A newer push to the same branch or pull request makes a running check\n'
+    '# pointless, so cancel it. Runs on the default branch are never canceled, so\n'
+    '# every merged commit is checked. Here rather than in gpsd_api_shared.yml, whose\n'
+    "# github.workflow is this caller's name, so a group there would collide with\n"
+    '# this one.\n'
+    'concurrency:\n'
+    '  group: ${{ github.workflow }}-'
+    '${{ github.event.pull_request.number || github.ref }}\n'
+    "  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', "
+    'github.event.repository.default_branch) }}\n'
+)
+
+
 def emit_version_workflow(pair: Tuple[int, int], rev: str) -> str:
     """
     One GitHub Actions workflow per API pair.
@@ -1804,6 +1821,7 @@ on:
       - '.github/workflows/gpsd_api_{major}v{minor}.yml'
   workflow_dispatch:
 
+{VERSION_WORKFLOW_CONCURRENCY}
 jobs:
   test:
     uses: ./.github/workflows/gpsd_api_shared.yml

@@ -29,13 +29,27 @@ on:
       - '.github/workflows/gpsd_end_to_end.yml'
   workflow_dispatch:
 
+# A newer push to the same branch or pull request makes a running check
+# pointless, so cancel it. Runs on the default branch are never canceled, so
+# every merged commit is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
 jobs:
   end_to_end:
     name: gpsfake -> gpsd -> gpsd_client
     runs-on: ubuntu-latest
     container: ros:lyrical-ros-base
+    # The default is 6 hours; a hung build should not hold a runner that long.
+    timeout-minutes: 30
+    env:
+      # CMake reads these as the default compiler launchers, so every colcon
+      # build goes through ccache without passing them on each command line.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: src/gps_umd
 
@@ -46,13 +60,26 @@ jobs:
           # daemon and the Python module, neither of which the libgps-only
           # builds in the other workflows compile.
           apt-get install -y --no-install-recommends scons pkg-config \
-            python3-dev python3-numpy python3-serial libdbus-1-dev
+            python3-dev python3-numpy python3-serial libdbus-1-dev ccache
           rosdep update
           rosdep install --from-paths src --ignore-src -y \
             --skip-keys "libgps gpsd"
 
+      - name: Cache the built message packages
+        uses: actions/cache@v5
+        with:
+          # The same path and key as gpsd_api_shared.yml, so this job reuses
+          # the message build the per-version workflows already cached; see
+          # the notes there.
+          path: .gpsd_versions/msgs
+          key: >-
+            msgs-v2-${{ runner.os }}-lyrical-${{
+              hashFiles('src/gps_umd/gps_msgs/msg/*.msg',
+                        'src/gps_umd/gps_msgs/CMakeLists.txt',
+                        'src/gps_umd/gps_msgs/package.xml') }}
+
       - name: Cache gpsd build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           # Separate key from the per-version workflows: this is the -full
           # install, which contains the daemon and Python module they do not
@@ -67,6 +94,26 @@ jobs:
             .gpsd_versions/gpsd
             .gpsd_versions/install
           key: gpsd-full-${{ runner.os }}-3.27.5-v2
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          # A new cache per commit, seeded from the newest one.
+          key: ccache-gpsd-end-to-end-${{ github.sha }}
+          restore-keys: ccache-gpsd-end-to-end-
+
+      - name: Configure the compiler cache
+        shell: bash
+        run: |
+          # Not env: CCACHE_DIR must be absolute, and github.workspace is the
+          # host's path in a container job, not the container's.
+          echo "CCACHE_DIR=${GITHUB_WORKSPACE}/.ccache" >> "$GITHUB_ENV"
+          mkdir -p .ccache
+          # Every distribution and GPSd API version saves its own cache on
+          # every commit, so cap each one to stay well under the repository's
+          # limit.
+          echo "max_size = 200M" > .ccache/ccache.conf
 
       - name: Build gpsd 3.27.5 with the daemon, then run the end-to-end tests
         id: run
@@ -129,6 +176,10 @@ jobs:
             .gpsd_versions/logs/
             .gpsd_versions/colcon/*/build/*/test_results/
           retention-days: 7
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats
 
       - name: Summary
         if: always()

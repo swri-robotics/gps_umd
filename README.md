@@ -1,18 +1,18 @@
 gps_umd
 =======
 
-This package contains messages for representing data from GPS devices and algorithms for manipulating it. It uses GPSd as the underlying method of reading data from GPS receivers.
+This repository contains ROS 2 packages for representing data from GNSS/GPS receivers and working with it. It uses GPSd as the underlying interface for reading data from receivers.
 
 GPSd Integration and Usage
 --------------------------
 
-By default, this package is built against the version of GPSd shipped with the Linux distribution the underlying ROS 2 software is built against. However, the `gps_umd` package supports building against arbitrary versions of GPSd and matching its behavior to the GPSd API version supplied by the library.
+By default, `gpsd_client` builds against the version of GPSd shipped with the Linux distribution. It also supports building against arbitrary versions of GPSd and matching its behavior to the GPSd API version supplied by the library.
 
-Depending on the GPS receiver, GPSd is capable of providing a great deal of information. By default, the package publishes a condensed version of this data as a `gps_msgs/GPSFix` message. Alternatively, the information may be published as a standard ROS 2 `sensor_msgs/NavSatFix` message. These messages provide the localization and error estimates that most robots need to operate in most conditions.
+Depending on the receiver, GPSd can provide a great deal of information. `gpsd_client` always publishes a standard ROS 2 `sensor_msgs/NavSatFix` message on `fix`. Alongside it, it publishes a more detailed fix: `gps_msgs/GNSSFix` (and `gps_msgs/GNSSStatus`) by default on ROS 2 Rolling, or `gps_msgs/GPSFix` by default on released distributions. These messages provide the localization and error estimates that most robots need.
 
 `gps_umd` can also publish the entire set of information provided by GPSd. These messages are in the `gps_msgs` package and published as `GPSDRaw<MAJOR>v<MINOR>` types, where `<MAJOR>` and `<MINOR>` correspond to the GPSd API version that provides the information. The [GPSd Parsers](#gpsd-parsers) table under Build Status lists the currently supported set of GPSd and API versions the system is built and tested against.
 
-Three GPSd API versions are not matched to a GPSd version. These GPSd versions are given as their commit hash instead. To add more versions of the GPSd API, see: [docs/adding-a-gpsd-api-version.md](docs/adding-a-gpsd-api-version.md).
+Three GPSd API versions were never shipped in a tagged GPSd release; their revisions are given as commit hashes instead. To add more versions of the GPSd API, see [docs/adding-a-gpsd-api-version.md](docs/adding-a-gpsd-api-version.md).
 
 Packages
 --------

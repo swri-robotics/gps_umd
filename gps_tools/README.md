@@ -70,7 +70,7 @@ The reverse: subscribes to `odom` (`nav_msgs/Odometry`) and publishes the positi
 
 Parameter | Type | Default | Description
 :-------- | :--- | :------ | :----------
-`zone` | string or int | unset | UTM zone of the odometry, such as `"14R"`. A zone number alone means the northern hemisphere. Unset, the zone is read from a `frame_id` ending in `/utm_<zone>`, as `append_zone` writes it, and that suffix is removed from the fix's `frame_id`.
+`zone` | string or int | unset | UTM zone of the odometry, such as `"14R"`. A zone number alone defaults to the northern hemisphere. When unset, the zone is read from a `frame_id` ending in `/utm_<zone>` (as `append_zone` writes it), and that suffix is stripped from the fix's `frame_id`.
 `frame_id` | string | `""` | `frame_id` of the fix. Empty uses the odometry's.
 
 C++ Library

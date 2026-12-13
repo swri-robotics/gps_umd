@@ -2,8 +2,8 @@
 <package format="3">
   <name>gpsd_client</name>
   <version>4.1.0</version>
-  <description>Connects to a GPSd server and broadcasts GPS fixes
-   using the NavSatFix or GPSFix messages</description>
+  <description>Connects to a GPSd server and broadcasts GNSS fixes
+   using NavSatFix, GNSSFix/GNSSStatus, or GPSFix messages</description>
 
   <author>P. J. Reed</author>
   <author email="ken@tossell.net">Ken Tossell</author>

@@ -4,7 +4,7 @@
          base_class_type="rqt_gui_cpp::Plugin">
     <description>
       A C++ GUI plugin for visualizing GNSS satellite skyview, SNR, and fix status
-      from gps_msgs/GPSFix and gps_msgs/GPSStatus topics.
+      from gps_msgs/GNSSFix and gps_msgs/GPSFix topics.
     </description>
     <qtgui>
       <group>

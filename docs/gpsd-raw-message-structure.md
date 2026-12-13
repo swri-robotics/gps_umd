@@ -1,42 +1,44 @@
 # Structure of the raw GPSd messages
 
-`gpsd_client` mirrors GPSd's `struct gps_data_t` into ROS messages. This
-document describes the shape of those messages and how it varies by GPSd C API
-version. For the GPSd behaviors the mirror has to accommodate, see
+`gpsd_client` mirrors GPSd's `struct gps_data_t` into ROS 2 messages. This
+document describes the layout of those messages and how they vary across GPSd C
+API versions. For the GPSd behaviors that shape this mapping, see
 [gpsd-quirks.md](gpsd-quirks.md).
 
-## One set of types per API version
+## One message type per API version
 
-GPSd changes `gps_data_t` between API versions: it moves members between
-structs, renames them, and changes their signedness. A single ROS message
-cannot describe all of those states, so `gps_msgs` carries one type per API
-`(MAJOR, MINOR)` pair, suffixed `<MAJOR>v<MINOR>`.
+GPSd changes `gps_data_t` between API versions by moving members between
+structs, renaming them, and changing field signedness. Because a single ROS
+message cannot represent all of those layouts, `gps_msgs` provides one message
+type per API `(MAJOR, MINOR)` pair, named `GPSDRaw<MAJOR>v<MINOR>`.
 
-`gpsd_client` selects the type matching the `gps.h` it compiled against and
-publishes `gps_msgs/GPSDRaw<MAJOR>v<MINOR>`. Building against GPSd
+`gpsd_client` selects the type matching the `gps.h` it was compiled against and
+publishes `gps_msgs/GPSDRaw<MAJOR>v<MINOR>`. For example, building against GPSd
 3.27.5 publishes `GPSDRaw16v1`, and building against GPSd 3.20 publishes
 `GPSDRaw9v0`.
 
-Eleven pairs exist, 9.0 through 17.0. `GPSD_API_MAJOR_VERSION` skips 15 — no GPSd
-revision ever carried it — so there is no `GPSDRaw15v0`.
+Eleven pairs are supported, from 9.0 through 17.0. `GPSD_API_MAJOR_VERSION`
+skips 15 (no GPSd revision ever used it), so there is no `GPSDRaw15v0`.
 
-Distinct types per version also make the signedness changes safe. `rtcm3_t`'s
-`tow` is `int64` through API 13 and `uint64` from API 14, under the same field
-name. Likewise `satellites_visible` and `devices_ndevices` are `int32` through
-API 16.1 and `uint32` from API 17.0. Separate ROS types stop a subscriber built
-against one version from silently misreading the other.
+Using distinct types per version also prevents silent type mismatches across API
+changes. For example, `satellites_visible` and `devices_ndevices` are `int32`
+through API 16.1 and `uint32` from API 17.0. Separate message types ensure a
+subscriber built for one API version cannot misread messages from another.
 
 ## Top-level layout
 
-`GPSDRaw16v1` is **flat**: a `std_msgs/Header`, the `set` report mask, and every
-value `gps_data_t` reaches, as a field on the message itself. No project-defined
-sub-messages nest inside it — only `std_msgs` and `builtin_interfaces` types do.
+Each `GPSDRaw<MAJOR>v<MINOR>` message is flat: it contains a `std_msgs/Header`,
+the `set` report mask, and every reachable field from `gps_data_t` at the top
+level. No project-defined sub-messages are nested inside it (only `std_msgs` and
+`builtin_interfaces` types).
 
-It mirrors the parts of `gps_data_t` a socket client can actually reach. What
-libgps cannot decode travels on `gpsd_json` instead.
+It mirrors the parts of `gps_data_t` that a socket client can populate via
+`libgps`. Report classes that `libgps` cannot decode are published on
+`gpsd_json` instead.
 
-274 fields at API 16.1, 166 at API 9.0. That is a lot to read at once, and it is
-the point: one type per API version instead of a hundred.
+Message size ranges from 166 fields at API 9.0 to 277 fields at API 17.0. Keeping
+each API version in a single flat message avoids generating hundreds of nested
+sub-message types per version.
 
 ```mermaid
 graph LR
@@ -50,14 +52,14 @@ graph LR
   JSON["gpsd_json<br/>GPSDJson: Header + string<br/>every report, unversioned"]
 ```
 
-Nothing below `GPSDRaw` is another generated message — those boxes are groups of
-fields on the message itself.
+The boxes under `GPSDRaw` represent field groups on the message itself rather
+than separate nested message types.
 
-### Names carry their path
+### Field naming
 
-A field's name is the chain of **member names** from `gps_data_t` down to the
-leaf, joined with `_`. Struct type names never appear in it, array subscripts
-drop out, and each name is snake_cased:
+Each field name is the path of C **member names** from `gps_data_t` to the leaf,
+joined with `_` and converted to `snake_case`. Struct type names and array
+subscripts are omitted:
 
 | Read from `gps_data_t in` | Field |
 |---|---|
@@ -66,19 +68,19 @@ drop out, and each name is snake_cased:
 | `in.raw.meas[i].svid` | `raw_meas_svid` |
 | `in.attitude.timeTag` | `attitude_time_tag` |
 
-So `fix_` comes from the member `gps_data_t::fix`, not from its type
-`gps_fix_t`, and one struct type reached under two member names yields two
-prefixes: `attitude` and `imu[]` are both `attitude_t`, and their leaves become
-`attitude_*` and `imu_*`.
+Because names come from member paths rather than struct types, `fix_` comes from
+`gps_data_t::fix` (not `gps_fix_t`), and two members of the same struct type
+produce distinct prefixes: `attitude` and `imu[]` are both `attitude_t`, so
+their leaves become `attitude_*` and `imu_*`.
 
-The prefix is not decoration. Flattening to bare leaf names collides 63 times in
-one API version — `time`, `status`, `temp`, `alt_hae` and others each occur in
-several structs.
+Path prefixes are required to avoid collisions: flattening to bare leaf names
+produces 63 name collisions in a single API version (fields such as `time`,
+`status`, `temp`, and `alt_hae` appear in multiple structs).
 
 ### Arrays of structs become parallel arrays
 
-One array of structs becomes many arrays of scalars, one per member. Four groups
-exist:
+Each array of structs in `gps_data_t` is flattened into parallel scalar arrays,
+one per struct member. There are four groups:
 
 | Group | Length |
 |---|---|
@@ -87,10 +89,10 @@ exist:
 | `imu_*` | entries before the first empty `imu_msg` |
 | `raw_meas_*` | `meas[]` entries with a usable `svid` |
 
-**Every array in a group has the same length**, and index `i` refers to the same
-satellite, device or measurement across all of them. The generated fill resizes
-and writes each group from a single loop, so unequal lengths are not
-representable rather than merely tested for.
+Every array within a group has the same length, and index `i` refers to the same
+satellite, device, or measurement across all arrays in the group. The generated
+fill code resizes and populates each group in a single loop so lengths stay
+aligned.
 
 ```cpp
 for (size_t i = 0; i < msg.skyview_prn.size(); ++i) {
@@ -98,24 +100,22 @@ for (size_t i = 0; i < msg.skyview_prn.size(); ++i) {
 }
 ```
 
-GPSd sizes `skyview` as a fixed array of 140 or 184 entries and reports the
-valid count separately. Only the valid entries are published.
+GPSd sizes `skyview` as a fixed array of 140, 184, or 230 entries and reports
+the valid count separately; only the valid entries are published.
 
-One name to watch: **`skyview_time` is not part of the group.** It is
-`gps_data_t::skyview_time`, a single timestamp for the whole report, and it is a
-scalar. The `skyview_*` arrays come from `skyview[]`.
+Note that `skyview_time` is not part of the `skyview_*` parallel-array group. It
+maps to `gps_data_t::skyview_time`, a scalar timestamp for the report, whereas
+the array fields come from `skyview[]`.
 
-### Union arms are plain scalars, gated by the mask
+### Union arms are scalar fields gated by `set`
 
-`gps_data_t` carries an anonymous union: one report populates exactly one arm,
-and the others share its storage. Those members are ordinary scalars on the
-message — `version_release`, `osc_delta`, `error` — because a 0-or-1 array would
-force `msg.osc_delta[0]` on every reader without saying anything the mask does
-not.
+`gps_data_t` contains an anonymous union where each report populates at most one
+arm. Those members are represented as ordinary scalar fields (`version_release`,
+`osc_delta`, `error`, etc.) instead of 0-or-1 arrays, since the `set` mask
+already indicates which arm is active.
 
-**These are the only fields whose presence the mask decides.** Everything else
-is filled on every report. Nothing in the message shape marks them, so the list
-is here:
+These are the only fields whose validity depends on the `set` mask; all other
+fields are populated on every report:
 
 | Prefix | Read only when | Fields | Gated on |
 |---|---|---|---|
@@ -126,120 +126,104 @@ is here:
 | `gst_*` | `SET_GST` | 8 | **API 9.0 – 13.0 only** |
 | `attitude_*` | `SET_ATTITUDE` | 22 | **API 9.0 – 11.0 only** |
 
-So 57 gated fields at API 9.0, 35 from API 12.0, and 27 from API 14.0 on.
+That totals 57 gated fields at API 9.0, 35 from API 12.0, and 27 from API 14.0
+onward.
 
 ```cpp
 if (msg.set & gps_msgs::msg::GPSDRaw16v1::SET_OSCILLATOR) {
-  use(msg.osc_delta);           // meaningful only inside this guard
+  use(msg.osc_delta);  // valid only when SET_OSCILLATOR is set
 }
 ```
 
-**Reading one without checking gives you a default, not a stale value.** The
-parser builds a fresh message per report and copies an arm only when the mask
-names it, so an ungated read yields `0` or `""` rather than data left over from
-an earlier report. That is a deliberate guarantee, and a test pins it — but it
-still tells you nothing about this report, so the guard is what you want.
+The parser constructs a fresh message for each report and only copies a union
+arm when its mask bit is set, so reading an inactive arm yields default values
+(`0` or `""`) rather than stale data from an earlier report. The parser must
+guard these reads because accessing an inactive C union member is undefined
+behavior.
 
-The parser cannot simply copy every arm: reading one the mask does not name is a
-read of an inactive union member, which is undefined behavior rather than a
-merely wrong number.
+#### Version-dependent union membership
 
-#### The list is version-dependent
+Two members moved out of the union in later GPSd versions without changing field
+names:
 
-Two members leave the union as GPSd evolves, and the field names do not change
-when they do:
+* **`attitude_*`** is inside the union on API 9.0 – 11.0 and a standalone member
+  from API 12.0 onward.
+* **`gst_*`** is inside the union on API 9.0 – 13.0 and a standalone member from
+  API 14.0 onward.
 
-* **`attitude_*`** is union-carried on API 9.0 – 11.0 and an ordinary member
-  from API 12.0.
-* **`gst_*`** is union-carried on API 9.0 – 13.0 and an ordinary member from
-  API 14.0.
+On newer versions these fields are populated on every report and do not require
+a mask check. Subscribers that support multiple versions can always check the
+mask bit, since GPSd still sets it when the data is present.
 
-On the later versions those fields are filled on every report and need no
-guard. Code that must span versions can simply always check the bit: the mask
-is still set when the data is present, so the guard is correct everywhere and
-merely redundant on newer GPSd.
+The generator determines union membership directly from `gps.h` at each
+revision, and a unit test re-scans `gps_data_t`'s union to verify that every
+published arm is guarded.
 
-The generator decides this from the struct layout at each revision rather than
-from a hand-kept list, and a test re-scans `gps_data_t`'s union out of `gps.h`
-and fails if any published arm reaches the message without its guard.
-
-`ais` and `navdata` are union arms this package does not publish at all, so no
-field and no guard exists for them. `SET_AIS` still reports that GPSd decoded
-AIS data the message omits.
+`ais` and `navdata` are union arms that `gps_umd` does not publish. `SET_AIS` is
+still defined in the mask constants so subscribers can detect when GPSd decoded
+AIS data.
 
 ### RTCM and subframe travel as raw JSON
 
-`GPSDRaw` omits `rtcm2`, `rtcm3` and `subframe`. Typed messages for those three
-were 684 of roughly 905 generated types — 76% of the package — for data almost
-no subscriber decodes. `publish_gpsd_json` instead publishes every report as
-the JSON line libgps returned, on `gpsd_json`.
+`GPSDRaw` omits `rtcm2`, `rtcm3`, and `subframe`. Generating typed messages for
+those three unions previously accounted for 684 of roughly 905 generated types
+(76% of the package). When `publish_gpsd_json` is enabled, `gpsd_client` instead
+publishes every GPSd report as a raw JSON line on `gpsd_json`.
 
-That carries **more** than the typed path could. libgps decodes 17 report
-classes and silently drops the rest, so `gps_data_t::subframe` never populates
-in a client — but `gps_read()` copies the line into the caller's buffer before
-`gps_unpack()` looks at it, so SUBFRAME arrives on `gpsd_json` even though no
-`GPSDRaw` field can ever hold it. Measured on `ublox-ned-m8t-sbfrx3`: 438 of
-443 forwarded lines carried SUBFRAME, while `SET_SUBFRAME` appeared on 0 typed
-reports.
+This also provides more coverage than the typed path. `libgps` decodes 17 report
+classes and drops the rest, so `gps_data_t::subframe` is never populated in a
+client. Because `gps_read()` copies the JSON line into the caller's buffer
+before `gps_unpack()` runs, `SUBFRAME` reports still arrive on `gpsd_json`. In
+testing against `ublox-ned-m8t-sbfrx3`, 438 of 443 forwarded lines were
+`SUBFRAME` reports while `SET_SUBFRAME` was never set on typed reports.
 
-`GPSDRaw` still copies the `set` mask verbatim, so `msg.set & SET_RTCM3` still
-reports that GPSd decoded a correction — the same contract as AIS.
+`GPSDRaw` still copies the `set` mask verbatim, so `msg.set & SET_RTCM3`
+indicates that GPSd decoded an RTCM3 correction even though the payload is
+omitted.
 
-### `GPSDJson` is the one unversioned message
+### `GPSDJson` is unversioned
 
 ```
 std_msgs/Header header   # stamped when gps_read() returned the line
 string json              # one GPSd report, verbatim
 ```
 
-Every other message mirrors a struct whose shape changes with the GPSd API, so
-it carries the pair in its name. This one carries an opaque string, so a single
-type serves every pair — there is no `GPSDJson16v1`.
-
-Each report is published once, stamped as it is read, rather than sampled once
+Because `GPSDJson` carries an opaque JSON string rather than a versioned struct
+layout, a single unversioned message type works across all GPSd versions. Each
+report is published once and stamped when it is read, rather than sampled once
 per publish cycle.
 
-### AIS is absent
+### AIS is omitted
 
 `struct ais_t` is out of scope and no message carries it. `SET_AIS` remains
-defined, so `msg.set & SET_AIS` reports that GPSd decoded AIS data this message
-omits.
+defined so `msg.set & SET_AIS` indicates when GPSd decoded AIS data.
 
-## What varies between API versions
-
-One message type per API version, so what varies is the *field list* rather
-than the set of messages.
+## Changes across API versions
 
 | API | 9.0 | 9.1 | 10.0 | 10.1 | 11.0 | 12.0 | 13.0 | 14.0 | 16.0 | 16.1 | 17.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Fields | 166 | 191 | 198 | 198 | 198 | 228 | 249 | 270 | 274 | 274 | 277 |
 
-Fields appear as GPSd adds struct members — `log_*` at 9.1, `imu_*` at 12.0,
-`fix_base_*` at 13.0, `source_spec` at 14.0, `fix_magnetic_dev` and
-`dev_path_obf` at 17.0 — and the count only ever grows
-across this range.
-
-Because the names are paths, a member moving between structs *renames* its
-field. That is deliberate: the rename is visible at compile time rather than
-silently reading a different value.
+New fields appear as GPSd adds struct members (for example, `log_*` at 9.1,
+`imu_*` at 12.0, `fix_base_*` at 13.0, `source_spec` at 14.0, and
+`fix_magnetic_dev` and `dev_path_obf` at 17.0). Because field names encode their
+member path, a member moving between structs renames its field and surfaces as a
+compile-time error when upgrading API versions.
 
 ## Fields that move between versions
 
-Some members change location rather than appearing or disappearing. The message
-mirrors whichever layout its own version uses.
-
-| Member | 9.0 – 9.1 | 10.0 → |
+| Member | 9.0 – 9.1 | 10.0+ |
 |---|---|---|
 | Fix status | `status` | `fix_status` |
 
-| Member | 9.0 – 11.0 | 12.0 → |
+| Member | 9.0 – 11.0 | 12.0+ |
 |---|---|---|
-| `attitude` | union arm (`attitude_*`, gated by the mask) | standalone member, plus the `imu_*` group |
+| `attitude` | union arm (`attitude_*`, gated by `set`) | standalone member, plus the `imu_*` group |
 
 ## Reading the `set` mask
 
-`set` is GPSd's report mask, copied undecoded. Test it with the `SET_*`
-constants on the message:
+`set` is GPSd's report mask copied verbatim. Test it against the `SET_*`
+constants defined on the message:
 
 ```cpp
 if (msg.set & gps_msgs::msg::GPSDRaw16v1::SET_LATLON) {
@@ -247,29 +231,27 @@ if (msg.set & gps_msgs::msg::GPSDRaw16v1::SET_LATLON) {
 }
 ```
 
-The constants carry GPSd's bit values with the name reversed — GPSd's
-`LATLON_SET` becomes `SET_LATLON` — because `gps.h` defines the GPSd spellings
-as preprocessor macros, which would otherwise replace the message constants
-wherever both headers appear. GPSd assigns mask bits append-only, so mask tests
-port across versions even though the message types do not.
+The constant names reverse GPSd's spellings (`LATLON_SET` becomes `SET_LATLON`)
+because `gps.h` defines the original names as preprocessor macros, which would
+collide with generated message constants whenever both headers are included.
+GPSd assigns mask bits append-only, so mask checks port across versions even
+when the message type changes. See [gpsd-quirks.md](gpsd-quirks.md) for the
+caveat regarding stale union bits in `set`.
 
-The mask has a significant caveat for union arms, described in
-[gpsd-quirks.md](gpsd-quirks.md).
+Bitmask constants are written in hexadecimal with their bit position in comments
+because `rosidl` only accepts numeric literals (expressions such as `1 << 4` are
+not valid in `.msg` files). `SET_HIGHEST_BIT` is written in decimal because it
+is the bit index rather than a mask.
 
-Masks are written in hex with their bit position noted, because rosidl accepts
-only literals in constants — `1 << 4` does not parse, so GPSd's own
-`(1llu<<4)` spelling cannot be carried across. `SET_HIGHEST_BIT` stays decimal:
-it is the *number* of the highest bit GPSd has assigned, not a mask.
+## Enumerated and bitfield constants
 
-## Interpreting the enumerated fields
-
-Four fields carry values GPSd defines as macros rather than plain numbers. The
-message exports those too, so a subscriber does not have to read `gps.h`:
+Four fields hold values that GPSd defines as macros. The generated message
+exports matching constants so subscribers do not need to include `gps.h`:
 
 | Field | Constants | Kind |
 |---|---|---|
 | `fix_mode` | `FIX_MODE_NOT_SEEN`, `FIX_MODE_NO_FIX`, `FIX_MODE_2D`, `FIX_MODE_3D` | enumeration |
-| `fix_status` | `FIX_STATUS_*` — `GPS`, `DGPS`, `RTK_FIX`, `RTK_FLT`, `DR`, `GNSSDR`, `TIME`, `SIM`, `PPS_FIX`, `UNK` | enumeration |
+| `fix_status` | `FIX_STATUS_*` (`GPS`, `DGPS`, `RTK_FIX`, `RTK_FLT`, `DR`, `GNSSDR`, `TIME`, `SIM`, `PPS_FIX`, `UNK`) | enumeration |
 | `fix_ant_stat` | `FIX_ANT_UNK/OK/OPEN/SHORT`, and `FIX_ANT_PWR_UNK/OFF/ON` | two enumerations |
 | `dev_flags`, `devices_list_flags` | `DEV_FLAG_GPS`, `DEV_FLAG_RTCM2`, `DEV_FLAG_RTCM3`, `DEV_FLAG_AIS` | **bitfield** |
 
@@ -277,30 +259,29 @@ message exports those too, so a subscriber does not have to read `gps.h`:
 if (msg.dev_flags & gps_msgs::msg::GPSDRaw16v1::DEV_FLAG_RTCM3) {
   // this device has produced RTCM3
 }
-if (msg.fix_mode == gps_msgs::msg::GPSDRaw16v1::FIX_MODE_3D) { … }
+if (msg.fix_mode == gps_msgs::msg::GPSDRaw16v1::FIX_MODE_3D) {
+  // 3D fix
+}
 ```
 
-`DEV_FLAG_*` is a bitfield, so it is written in hex. The enumerations are
-decimal, since `0x00000003` says less than `3` for a mode.
+`DEV_FLAG_*` constants are hexadecimal bitmasks; the enumerations are decimal.
 
-**The prefix is forced, not cosmetic.** `STATUS_GPS`, `MODE_3D`, `SEEN_GPS` and
-`ANT_OK` are all `gps.h` macros, so a message constant of the same name would be
-destroyed by the preprocessor in any translation unit that includes `gps.h` —
-the same hazard that turned `LATLON_SET` into `SET_LATLON`.
+The `FIX_` and `DEV_FLAG_` prefixes avoid colliding with `gps.h` macros
+(`STATUS_GPS`, `MODE_3D`, `SEEN_GPS`, `ANT_OK`) in translation units that
+include both headers.
 
-Which constants exist follows the version, like everything else here. `ANT_*`
-arrives during API 14 and `ANT_PWR_*` during API 16, and API 9–11 carry GPSd's
-older status spellings (`FIX_STATUS_FIX`, `FIX_STATUS_DGPS_FIX`,
-`FIX_STATUS_NO_FIX`) where API 12 and later carry `FIX_STATUS_GPS`,
-`FIX_STATUS_DGPS` and `FIX_STATUS_UNK`. The values did not change with the
-rename. A `static_assert` checks every constant against the macro it came from,
-so a value that drifts from `gps.h` fails the build rather than a subscriber.
+Available constants depend on the API version: `ANT_*` arrived during API 14,
+`ANT_PWR_*` arrived during API 16, and API 9–11 use GPSd's older status names
+(`FIX_STATUS_FIX`, `FIX_STATUS_DGPS_FIX`, `FIX_STATUS_NO_FIX`) where API 12+
+uses `FIX_STATUS_GPS`, `FIX_STATUS_DGPS`, and `FIX_STATUS_UNK` (with the same
+numeric values). Generated `static_assert` checks verify every constant against
+its `gps.h` macro at compile time.
 
 ## Generation
 
-`tools/generate_raw_msgs.py` reads GPSd's `gps.h` at one revision per API pair and writes
-both the `.msg` files and the C++ fill code. Run it with `--check` to verify the
-checked-in files match what it produces.
+`tools/generate_raw_msgs.py` reads GPSd's `gps.h` at one pinned revision per API
+pair and writes the `.msg` files, C++ fill code, and CI workflows. Run it with
+`--check` to verify the checked-in files match what it generates.
 
-- [adding-a-gpsd-api-version.md](adding-a-gpsd-api-version.md) — procedure when
+* [adding-a-gpsd-api-version.md](adding-a-gpsd-api-version.md): procedure when
   GPSd bumps its API

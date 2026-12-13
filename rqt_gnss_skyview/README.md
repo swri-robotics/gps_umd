@@ -1,4 +1,5 @@
-# rqt_gnss_skyview
+rqt_gnss_skyview
+================
 
 An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise ratio (SNR) bar chart, and sortable satellite status table from `GNSSFix` and `GPSFix` topics.
 
@@ -6,7 +7,8 @@ An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise
 
 > **Note:** `NavSatFix` does not carry per-satellite positions or SNRs, so this plugin subscribes to `GNSSFix` (published by `gpsd_client` on `/gnss_fix`, by default on Rolling or with `publish_gnss` set) or `GPSFix` (on `/extended_fix`, by default on released distros). It doesn't subscribe to `GNSSStatus` or `GPSStatus` topics such as `/gnss_status`: a status on its own has no position, DOPs or time for the summary, and the fix carries the same status. Choosing one shows a message saying so.
 
-## Features
+Features
+--------
 
 - **Polar skyplot**: Equidistant projection with 0°/30°/60°/90° elevation rings and 30° azimuth spokes (North up, clockwise). Filled circular markers denote satellites used in the fix; smaller outlined rounded-square markers denote visible but unused satellites.
 - **SNR bar chart**: Live C/N0 bar chart synchronized with skyplot and table selection.
@@ -17,7 +19,8 @@ An `rqt` GUI plugin that renders a polar GNSS satellite skyview, signal-to-noise
 - **Fix summary**: Displays fix status badge, used/visible counts, message rate/age, position, HDOP/VDOP/PDOP, and reported GPS time (UTC).
 - **Flexible topic discovery & QoS**: Automatically discovers `GNSSFix` and `GPSFix` topics (preferring `GNSSFix`), connects to both `RELIABLE` and `BEST_EFFORT` publishers, and waits automatically if a topic passed on the command line starts publishing later.
 
-## Usage
+Usage
+-----
 
 Run standalone:
 
@@ -46,3 +49,5 @@ If `gpsd` is already running, omit `device`:
 ```bash
 ros2 launch rqt_gnss_skyview skyview_gpsd_example.launch.py
 ```
+
+The launch file also accepts `topic` (default `/gnss_fix`), `launch_gpsd_client` (default `true`), and `gpsd` options when `device` is set: `port` (default `2947`), `gpsd_passive` (default `true`), `gpsd_speed` (default empty), and `gpsd_executable`.

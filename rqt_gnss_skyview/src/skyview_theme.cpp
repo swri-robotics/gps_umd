@@ -33,9 +33,6 @@
 #include <QtCore/QIODevice>
 #include <QtCore/Qt>
 #include <QtCore/QtGlobal>
-#if defined(QT_VERSION) && QT_VERSION >= 0x060000
-#include <QtCore/QtResource>
-#endif
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QStyleHints>
@@ -49,6 +46,10 @@
 #include <vector>
 
 #include <rqt_gnss_skyview/skyview_data.hpp>
+#include <rqt_gnss_skyview/upstream_headers.hpp>  // IWYU pragma: keep
+#if RQT_GNSS_SKYVIEW_HAS_QT_CORE_QT_RESOURCE
+#include <QtCore/QtResource>
+#endif
 
 // Q_INIT_RESOURCE must be invoked at global scope (outside any namespace,
 // including an anonymous namespace).

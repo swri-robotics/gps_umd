@@ -47,11 +47,17 @@ else()
 endif()
 
 # Newer qt_gui_cpp and rqt_gui_cpp install <name>.hpp headers; Humble's install
-# only <name>.h. Record which exist in a generated header rather than testing
-# with __has_include, which Humble's cppcheck 2.7 cannot evaluate.
+# only <name>.h. Newer Qt 6 releases also split Q_INIT_RESOURCE into
+# QtCore/QtResource, which older Qt 6 (e.g. 6.4) and Qt 5 lack. Record which
+# exist in a generated header rather than testing with __has_include, which
+# Humble's cppcheck 2.7 cannot evaluate.
 set(RQT_GNSS_SKYVIEW_UPSTREAM_INCLUDE_DIRS
-  ${qt_gui_cpp_INCLUDE_DIRS} ${rqt_gui_cpp_INCLUDE_DIRS})
-foreach(upstream_target qt_gui_cpp::qt_gui_cpp rqt_gui_cpp::rqt_gui_cpp)
+  ${qt_gui_cpp_INCLUDE_DIRS} ${rqt_gui_cpp_INCLUDE_DIRS}
+  ${Qt${RQT_GNSS_SKYVIEW_QT_MAJOR}Core_INCLUDE_DIRS})
+foreach(upstream_target
+    qt_gui_cpp::qt_gui_cpp
+    rqt_gui_cpp::rqt_gui_cpp
+    Qt${RQT_GNSS_SKYVIEW_QT_MAJOR}::Core)
   if(TARGET ${upstream_target})
     get_target_property(upstream_dirs ${upstream_target} INTERFACE_INCLUDE_DIRECTORIES)
     if(upstream_dirs)
@@ -71,6 +77,8 @@ function(rqt_gnss_skyview_has_header out_var header)
   set(${out_var} ${found} PARENT_SCOPE)
 endfunction()
 
+rqt_gnss_skyview_has_header(RQT_GNSS_SKYVIEW_HAS_QT_CORE_QT_RESOURCE
+  QtCore/QtResource)
 rqt_gnss_skyview_has_header(RQT_GNSS_SKYVIEW_HAS_QT_GUI_CPP_PLUGIN_CONTEXT_HPP
   qt_gui_cpp/plugin_context.hpp)
 rqt_gnss_skyview_has_header(RQT_GNSS_SKYVIEW_HAS_QT_GUI_CPP_SETTINGS_HPP
